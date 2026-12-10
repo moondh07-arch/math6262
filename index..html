@@ -1,0 +1,2188 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>도형 원정대 RPG: 원의 둘레와 넓이 마스터</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Jua & Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <!-- Tone.js (효과음 생성용) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #fef3c7 50%, #dcfce7 100%);
+            min-height: 100vh;
+            user-select: none;
+        }
+        .font-jua {
+            font-family: 'Jua', sans-serif;
+        }
+        .game-card {
+            background: rgba(255, 255, 255, 0.96);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.08), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            border: 3px solid #bae6fd;
+        }
+        .btn-bounce {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.15);
+        }
+        .btn-bounce:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.15);
+        }
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-slide-down {
+            animation: slideDown 0.3s ease-out forwards;
+        }
+        @keyframes dashAnim {
+            to { stroke-dashoffset: -24; }
+        }
+        .guide-line {
+            stroke-dasharray: 6, 6;
+            animation: dashAnim 1.2s linear infinite;
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            70% { transform: scale(1.15); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pop-in {
+            animation: popIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        /* 몬스터 피격 흔들림 및 데미지 팝업 애니메이션 */
+        @keyframes hitShake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px) rotate(-4deg); }
+            40% { transform: translateX(8px) rotate(4deg); }
+            60% { transform: translateX(-6px); }
+            80% { transform: translateX(6px); }
+        }
+        .animate-hit {
+            animation: hitShake 0.45s ease-in-out;
+        }
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(0.8); }
+            50% { opacity: 1; transform: translateY(-18px) scale(1.15); }
+            100% { opacity: 0; transform: translateY(-32px) scale(1); }
+        }
+        .damage-popup {
+            animation: floatUp 0.95s ease-out forwards;
+        }
+        /* 아바타 둥실둥실 애니메이션 */
+        @keyframes bobbing {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-4px); }
+        }
+        .animate-bob {
+            animation: bobbing 1.6s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-3 sm:p-5 text-slate-800">
+
+    <!-- 상단 RPG 상태 바 (게임 진행 중 표시) -->
+    <header id="game-header" class="hidden w-full max-w-5xl mb-3 bg-white/95 backdrop-blur px-4 py-3 rounded-2xl shadow-md border-2 border-sky-200">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <!-- 왼쪽: 홈 버튼 & 용사 레벨/칭호/EXP -->
+            <div class="flex items-center gap-3">
+                <button onclick="goHome()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition" title="월드 선택으로">
+                    🗺️ 월드맵
+                </button>
+                <div class="flex items-center gap-2.5 bg-indigo-50 border border-indigo-200 px-3 py-1.5 rounded-xl">
+                    <span class="text-2xl animate-bob">🧙‍♂️</span>
+                    <div>
+                        <div class="flex items-center gap-1.5">
+                            <span id="hero-level-badge" class="px-2 py-0.5 rounded-md bg-indigo-600 text-white font-jua text-xs">Lv.1</span>
+                            <span id="hero-title-text" class="font-jua text-sm sm:text-base text-indigo-950">견습 탐험가</span>
+                        </div>
+                        <!-- 경험치 바 -->
+                        <div class="flex items-center gap-1.5 mt-1">
+                            <span class="text-[10px] font-bold text-indigo-600">EXP</span>
+                            <div class="w-24 sm:w-32 bg-indigo-200 h-2 rounded-full overflow-hidden">
+                                <div id="exp-bar" class="bg-gradient-to-r from-indigo-500 to-purple-500 h-full transition-all duration-500" style="width: 0%;"></div>
+                            </div>
+                            <span id="exp-text" class="text-[10px] font-bold text-slate-500">0/100</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 오른쪽: 체력(하트), 원주율, 콤보, 소리 토글 -->
+            <div class="flex items-center gap-2 sm:gap-3 ml-auto">
+                <!-- 체력 하트 -->
+                <div id="hearts-display" class="flex items-center gap-0.5 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-xl text-base sm:text-lg" title="탐험가 체력">
+                    ❤️❤️❤️❤️❤️
+                </div>
+                <!-- 원주율 배지 -->
+                <div class="px-2.5 py-1 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 font-bold text-xs sm:text-sm">
+                    원주율: <span id="header-pi-badge">3.14</span>
+                </div>
+                <!-- 콤보 배지 -->
+                <div id="combo-badge" class="hidden px-2.5 py-1 rounded-xl bg-rose-500 text-white font-jua text-xs sm:text-sm shadow-sm pop-in">
+                    🔥 <span id="combo-count">2</span>콤보
+                </div>
+                <!-- 효과음 토글 -->
+                <button onclick="toggleSound()" id="sound-toggle-btn" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold" title="효과음 켜기/끄기">
+                    🔊
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨테이너 -->
+    <main class="w-full max-w-5xl">
+
+        <!-- 1. 시작 및 월드 선택 화면 (Start / World Map Screen) -->
+        <section id="start-screen" class="game-card rounded-3xl p-5 sm:p-8 text-center">
+            <div class="flex flex-wrap items-center justify-center gap-2 mb-3">
+                <span class="px-3.5 py-1 rounded-full bg-sky-100 text-sky-800 font-bold text-xs sm:text-sm">
+                    초등 6학년 2학기 수학 · 5단원
+                </span>
+                <span class="px-3.5 py-1 rounded-full bg-purple-100 text-purple-800 font-bold text-xs sm:text-sm">
+                    ⚔️ RPG 원정대 에디션 (총 32문항)
+                </span>
+            </div>
+
+            <h1 class="font-jua text-3xl sm:text-5xl text-slate-800 mb-2 tracking-tight">
+                🛡️ 도형 원정대 RPG: <span class="text-sky-600">원의 둘레와 넓이</span>
+            </h1>
+            <p class="text-slate-600 text-sm sm:text-base max-w-2xl mx-auto mb-6 leading-relaxed">
+                기초 원주·넓이 계산부터 꽃밭과 부채의 마왕성까지! 문제를 풀며 지도를 전진하고, 경험치(EXP)를 모아 레벨업하며 보스 몬스터를 물리쳐 보세요!
+            </p>
+
+            <!-- 원주율 & 영웅 상태 요약 바 -->
+            <div class="flex flex-wrap items-center justify-center gap-4 max-w-2xl mx-auto mb-6 bg-slate-50 border-2 border-slate-200 rounded-2xl p-3.5">
+                <div class="flex items-center gap-2">
+                    <span class="font-jua text-base text-slate-700">📐 원주율 설정:</span>
+                    <button type="button" onclick="setPi(3.14)" id="pi-btn-314" class="pi-select-btn py-1.5 px-3.5 rounded-xl font-bold text-sm border-2 border-sky-500 bg-sky-500 text-white shadow-sm transition">
+                        3.14 (기본)
+                    </button>
+                    <button type="button" onclick="setPi(3)" id="pi-btn-3" class="pi-select-btn py-1.5 px-3.5 rounded-xl font-bold text-sm border-2 border-slate-300 bg-white text-slate-600 hover:bg-slate-100 transition">
+                        3 (간편)
+                    </button>
+                </div>
+                <div class="h-6 w-px bg-slate-300 hidden sm:block"></div>
+                <div class="flex items-center gap-2 text-sm font-bold text-indigo-800">
+                    <span>🧙‍♂️ 현재 등급:</span>
+                    <span id="lobby-hero-status" class="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-900 font-jua">Lv.1 견습 탐험가 (EXP 0)</span>
+                </div>
+            </div>
+
+            <!-- 4개 월드 스테이지 선택 그리드 -->
+            <h2 class="font-jua text-xl text-slate-800 mb-3 text-left max-w-4xl mx-auto flex items-center gap-2">
+                <span>🗺️ 탐험할 스테이지를 선택하세요!</span>
+                <span class="text-xs font-normal text-slate-500">(클리어할 때마다 왕관이 수여됩니다)</span>
+            </h2>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 max-w-4xl mx-auto mb-6 text-left">
+                <!-- Stage 1 -->
+                <div onclick="startStage(1)" class="btn-bounce cursor-pointer bg-gradient-to-b from-emerald-50 to-green-100/80 border-2 border-emerald-300 hover:border-emerald-500 rounded-2xl p-4 flex flex-col justify-between relative">
+                    <div id="clear-badge-1" class="hidden absolute -top-2.5 -right-2.5 bg-amber-400 text-amber-950 font-jua text-xs px-2.5 py-1 rounded-full shadow border border-amber-500">👑 클리어!</div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-xs font-black text-emerald-700 bg-emerald-200/70 px-2 py-0.5 rounded-md">STAGE 1 · 기초</span>
+                            <span class="text-2xl">🟢</span>
+                        </div>
+                        <h3 class="font-jua text-lg text-emerald-950 mt-1">원주 기초 마을</h3>
+                        <p class="text-xs text-emerald-800/80 mt-1 leading-relaxed">
+                            지름·반지름으로 원주 구하기, 원주에서 지름·반지름 역산하기 (8문제)
+                        </p>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-emerald-200 flex items-center justify-between text-xs font-bold text-emerald-900">
+                        <span>보스: 원주 슬라임</span>
+                        <span class="text-emerald-600">출발 ➡️</span>
+                    </div>
+                </div>
+
+                <!-- Stage 2 -->
+                <div onclick="startStage(2)" class="btn-bounce cursor-pointer bg-gradient-to-b from-sky-50 to-blue-100/80 border-2 border-sky-300 hover:border-sky-500 rounded-2xl p-4 flex flex-col justify-between relative">
+                    <div id="clear-badge-2" class="hidden absolute -top-2.5 -right-2.5 bg-amber-400 text-amber-950 font-jua text-xs px-2.5 py-1 rounded-full shadow border border-amber-500">👑 클리어!</div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-xs font-black text-sky-700 bg-sky-200/70 px-2 py-0.5 rounded-md">STAGE 2 · 기본</span>
+                            <span class="text-2xl">🗿</span>
+                        </div>
+                        <h3 class="font-jua text-lg text-sky-950 mt-1">원의 넓이 숲</h3>
+                        <p class="text-xs text-sky-800/80 mt-1 leading-relaxed">
+                            반지름·지름으로 원의 넓이 구하기, 넓이 역산, 반원·사분원 기초 넓이 (8문제)
+                        </p>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-sky-200 flex items-center justify-between text-xs font-bold text-sky-900">
+                        <span>보스: 넓이 바위골렘</span>
+                        <span class="text-sky-600">출발 ➡️</span>
+                    </div>
+                </div>
+
+                <!-- Stage 3 -->
+                <div onclick="startStage(3)" class="btn-bounce cursor-pointer bg-gradient-to-b from-amber-50 to-orange-100/80 border-2 border-amber-300 hover:border-amber-500 rounded-2xl p-4 flex flex-col justify-between relative">
+                    <div id="clear-badge-3" class="hidden absolute -top-2.5 -right-2.5 bg-amber-400 text-amber-950 font-jua text-xs px-2.5 py-1 rounded-full shadow border border-amber-500">👑 클리어!</div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-xs font-black text-amber-800 bg-amber-200/70 px-2 py-0.5 rounded-md">STAGE 3 · 중급</span>
+                            <span class="text-2xl">🐉</span>
+                        </div>
+                        <h3 class="font-jua text-lg text-amber-950 mt-1">도형 변신 협곡</h3>
+                        <p class="text-xs text-amber-900/80 mt-1 leading-relaxed">
+                            반원·부채꼴의 둘레, 운동장 트랙 둘레와 넓이, 도넛 모양 넓이 (8문제)
+                        </p>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-amber-200 flex items-center justify-between text-xs font-bold text-amber-950">
+                        <span>보스: 트랙 와이번</span>
+                        <span class="text-amber-700">출발 ➡️</span>
+                    </div>
+                </div>
+
+                <!-- Stage 4 -->
+                <div onclick="startStage(4)" class="btn-bounce cursor-pointer bg-gradient-to-b from-rose-50 to-purple-100/80 border-2 border-rose-300 hover:border-rose-500 rounded-2xl p-4 flex flex-col justify-between relative">
+                    <div id="clear-badge-4" class="hidden absolute -top-2.5 -right-2.5 bg-amber-400 text-amber-950 font-jua text-xs px-2.5 py-1 rounded-full shadow border border-amber-500">👑 클리어!</div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-xs font-black text-rose-700 bg-rose-200/70 px-2 py-0.5 rounded-md">STAGE 4 · 심화</span>
+                            <span class="text-2xl">😈</span>
+                        </div>
+                        <h3 class="font-jua text-lg text-rose-950 mt-1">꽃밭과 부채의 마왕성</h3>
+                        <p class="text-xs text-rose-900/80 mt-1 leading-relaxed">
+                            나뭇잎 꽃밭, 네잎클로버, 태극 무늬, 정사각형 속 복합 도형 마스터 (8문제)
+                        </p>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-rose-200 flex items-center justify-between text-xs font-bold text-rose-950">
+                        <span>보스: 도형 대마왕</span>
+                        <span class="text-rose-600">출발 ➡️</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 전체 랜덤 챌린지 모드 버튼 -->
+            <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button onclick="startChallengeMode()" class="btn-bounce w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-jua text-xl shadow-lg">
+                    ⚔️ 무한 챌린지 모드 (전 스테이지 랜덤 12문제)
+                </button>
+            </div>
+        </section>
+
+        <!-- 2. 퀴즈 & RPG 배틀 화면 (Quiz & Battle Screen) -->
+        <section id="quiz-screen" class="hidden space-y-3">
+            
+            <!-- 상단: 탐험 지도 트랙 + 몬스터 배틀 패널 -->
+            <div class="game-card rounded-3xl p-4 sm:p-5">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                    
+                    <!-- 왼쪽 (7칸): 탐험 지도 전진 트랙 -->
+                    <div class="lg:col-span-7 bg-emerald-50/70 border-2 border-emerald-200 rounded-2xl p-3.5">
+                        <div class="flex items-center justify-between mb-2">
+                            <span id="stage-name-badge" class="font-jua text-base sm:text-lg text-emerald-950">
+                                🌲 Stage 1: 원주 기초 마을
+                            </span>
+                            <span id="progress-text" class="text-xs font-bold bg-white px-2.5 py-1 rounded-lg border border-emerald-200 text-emerald-800">
+                                1 / 8 관문
+                            </span>
+                        </div>
+
+                        <!-- 시각적 칸 이동 트랙 (동적 생성) -->
+                        <div id="map-track-container" class="flex items-center justify-between gap-1 pt-4 pb-1 px-1 overflow-x-auto">
+                            <!-- JS로 칸 노드 렌더링 -->
+                        </div>
+                        <p class="text-[11px] text-emerald-700 mt-1.5 font-medium">
+                            * 문제를 맞히면 한 칸씩 전진하여 보스 몬스터를 공격합니다! (중간 보물상자 칸에서는 보너스 EXP!)
+                        </p>
+                    </div>
+
+                    <!-- 오른쪽 (5칸): 보스 몬스터 배틀 스테이터스 -->
+                    <div class="lg:col-span-5 bg-slate-900 text-white rounded-2xl p-3.5 border-2 border-slate-700 relative overflow-hidden">
+                        <div class="flex items-center justify-between gap-3">
+                            <!-- 몬스터 일러스트 & 데미지 팝업 -->
+                            <div class="relative flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 bg-slate-800 rounded-2xl border border-slate-600 shrink-0">
+                                <span id="monster-emoji" class="text-4xl sm:text-5xl transition-transform">🟢</span>
+                                <div id="damage-popup-container" class="absolute inset-0 pointer-events-none flex items-center justify-center"></div>
+                            </div>
+
+                            <!-- 몬스터 이름 & HP 바 -->
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center justify-between gap-1 mb-1">
+                                    <span id="monster-name" class="font-jua text-base sm:text-lg text-amber-300 truncate">원주 슬라임</span>
+                                    <span id="monster-hp-text" class="text-xs font-bold text-rose-300 shrink-0">HP 80 / 80</span>
+                                </div>
+                                <div class="w-full bg-slate-700 h-3.5 rounded-full overflow-hidden p-0.5 border border-slate-600">
+                                    <div id="monster-hp-bar" class="bg-gradient-to-r from-rose-500 to-orange-500 h-full rounded-full transition-all duration-500" style="width: 100%;"></div>
+                                </div>
+                                <p id="battle-log-text" class="text-xs text-slate-300 mt-2 truncate">
+                                    ⚔️ 문제를 맞혀 몬스터에게 공격을 가하세요!
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- 하단: 문제 풀이 메인 카드 -->
+            <div class="game-card rounded-3xl p-5 sm:p-7">
+                <!-- 문제 상단 태그 & 질문 -->
+                <div class="mb-4">
+                    <div class="flex flex-wrap items-center gap-2 mb-2">
+                        <span id="q-category" class="px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs">
+                            원주 기초
+                        </span>
+                        <span id="q-type-badge" class="px-3 py-1 rounded-full font-bold text-xs">
+                            둘레 구하기
+                        </span>
+                        <span id="q-bonus-tag" class="hidden px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-bold text-xs">
+                            🎁 보물상자 관문 (보너스 EXP!)
+                        </span>
+                        <span class="text-xs text-slate-400 font-medium ml-auto">
+                            (원주율: <span class="q-pi-text">3.14</span>)
+                        </span>
+                    </div>
+                    <h2 id="q-title" class="text-lg sm:text-2xl font-bold text-slate-800 leading-snug">
+                        지름이 10 cm인 원의 원주는 몇 cm인가요?
+                    </h2>
+                </div>
+
+                <!-- 본문 2단 그리드 (왼쪽: SVG 도형 / 오른쪽: 힌트 & 주관식 입력) -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    
+                    <!-- 왼쪽: SVG 도형 캔버스 영역 -->
+                    <div class="lg:col-span-6 flex flex-col items-center">
+                        <div class="w-full aspect-square max-w-[330px] bg-slate-50 rounded-2xl border-2 border-slate-200 p-3 flex items-center justify-center relative overflow-hidden shadow-inner">
+                            <div id="guide-active-badge" class="hidden absolute top-3 left-3 bg-amber-400 text-amber-950 font-bold text-xs px-2.5 py-1 rounded-lg shadow-sm z-10">
+                                ✨ 보조선 표시 중
+                            </div>
+                            <div id="svg-container" class="w-full h-full flex items-center justify-center"></div>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-2 text-center">
+                            * 그림의 치수(반지름인지 지름인지)와 단위를 꼭 확인하세요!
+                        </p>
+                    </div>
+
+                    <!-- 오른쪽: 단계별 힌트 시스템 & 주관식 입력 -->
+                    <div class="lg:col-span-6 flex flex-col gap-3.5">
+                        
+                        <!-- 단계별 힌트 컨트롤 영역 -->
+                        <div class="bg-amber-50/90 border-2 border-amber-200 rounded-2xl p-4">
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <span class="font-jua text-base text-amber-900 flex items-center gap-1.5">
+                                    💡 마법 지팡이 힌트
+                                </span>
+                                <div class="flex gap-2">
+                                    <button id="btn-hint-1" onclick="revealHint(1)" class="btn-bounce px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-amber-950 font-bold text-xs sm:text-sm transition">
+                                        1단계: 생각 & 보조선
+                                    </button>
+                                    <button id="btn-hint-2" onclick="revealHint(2)" class="btn-bounce px-3 py-1.5 rounded-xl bg-orange-400 hover:bg-orange-500 text-white font-bold text-xs sm:text-sm transition">
+                                        2단계: 식 세우기
+                                    </button>
+                                </div>
+                            </div>
+
+                            <p id="hint-placeholder" class="text-xs text-amber-800/80">
+                                힌트를 써도 몬스터를 공격할 수 있어요! 막힐 땐 보조선과 식을 확인해 보세요.
+                            </p>
+
+                            <div id="hint-1-box" class="hidden mt-3 p-3 bg-white rounded-xl border border-amber-300 text-sm text-slate-700 animate-slide-down">
+                                <span class="inline-block font-bold text-amber-600 mb-1">🔍 [1단계: 생각 열기 & 보조선]</span>
+                                <p id="hint-1-text" class="leading-relaxed"></p>
+                            </div>
+
+                            <div id="hint-2-box" class="hidden mt-2 p-3 bg-white rounded-xl border border-orange-300 text-sm text-slate-800 animate-slide-down">
+                                <span class="inline-block font-bold text-orange-600 mb-1">✏️ [2단계: 계산 식 세우기]</span>
+                                <p id="hint-2-text" class="font-bold text-indigo-900 bg-indigo-50 p-2 rounded-lg mt-1 font-mono text-xs sm:text-sm"></p>
+                            </div>
+                        </div>
+
+                        <!-- 주관식 정답 입력 영역 -->
+                        <div id="answer-input-area" class="bg-sky-50/70 border-2 border-sky-200 rounded-2xl p-4">
+                            <label for="subjective-input" class="block text-xs font-bold text-sky-900 mb-2">
+                                ✍️ 계산한 정답을 숫자로 입력하세요 (소수점 입력 가능):
+                            </label>
+                            <div class="flex items-stretch gap-2">
+                                <div class="relative flex-1 flex items-center bg-white rounded-xl border-2 border-sky-300 focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-200 transition overflow-hidden">
+                                    <input 
+                                        type="number" 
+                                        step="any" 
+                                        id="subjective-input" 
+                                        placeholder="정답 숫자 입력" 
+                                        onkeydown="handleInputKeydown(event)"
+                                        class="w-full py-3 px-4 text-xl font-bold text-slate-800 outline-none bg-transparent text-right"
+                                    >
+                                    <span id="input-unit-label" class="pr-4 pl-2 font-jua text-lg text-slate-500 bg-slate-50 h-full flex items-center border-l border-slate-200">
+                                        cm
+                                    </span>
+                                </div>
+                                <button 
+                                    type="button" 
+                                    id="submit-answer-btn" 
+                                    onclick="submitSubjectiveAnswer()" 
+                                    class="btn-bounce px-5 py-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-jua text-lg whitespace-nowrap shadow-sm transition"
+                                >
+                                    ⚔️ 공격(확인)
+                                </button>
+                            </div>
+                            <p id="input-warning-msg" class="hidden text-xs font-bold text-rose-600 mt-2">
+                                ⚠️ 숫자를 먼저 입력해 주세요!
+                            </p>
+                        </div>
+
+                        <!-- 정답/오답 피드백 및 해설 영역 -->
+                        <div id="feedback-box" class="hidden rounded-2xl p-4 border-2 animate-slide-down">
+                            <div class="flex items-start gap-3">
+                                <span id="feedback-icon" class="text-2xl">🎉</span>
+                                <div class="flex-1">
+                                    <h3 id="feedback-title" class="font-jua text-lg mb-1">정답입니다!</h3>
+                                    <p id="feedback-explanation" class="text-sm leading-relaxed"></p>
+                                </div>
+                            </div>
+                            <button id="next-btn" onclick="nextQuestion()" class="btn-bounce mt-4 w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-jua text-lg">
+                                다음 칸으로 전진 ➡️
+                            </button>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. 스테이지 결과 화면 (Result Screen) -->
+        <section id="result-screen" class="hidden game-card rounded-3xl p-6 sm:p-9 text-center">
+            <div id="result-trophy" class="text-6xl mb-2">🏆</div>
+            <h2 id="result-heading" class="font-jua text-3xl sm:text-4xl text-slate-800 mb-1">스테이지 클리어!</h2>
+            <p id="result-subtitle" class="text-slate-600 mb-6">보스 몬스터를 물리치고 한 단계 더 성장했습니다!</p>
+
+            <!-- 성적 & RPG 성장 요약 카드 -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto mb-7">
+                <div class="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-3.5">
+                    <span class="block text-xs font-bold text-indigo-600 mb-1">현재 용사 등급</span>
+                    <span id="final-hero-rank" class="font-jua text-lg sm:text-xl text-indigo-950">Lv.2 원주 견습생</span>
+                </div>
+                <div class="bg-purple-50 border-2 border-purple-200 rounded-2xl p-3.5">
+                    <span class="block text-xs font-bold text-purple-600 mb-1">획득 경험치</span>
+                    <span id="final-exp-gained" class="font-jua text-xl sm:text-2xl text-purple-900">+80 EXP</span>
+                </div>
+                <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-3.5">
+                    <span class="block text-xs font-bold text-emerald-600 mb-1">정답 수</span>
+                    <span id="final-correct" class="font-jua text-xl sm:text-2xl text-emerald-900">8 / 8</span>
+                </div>
+                <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3.5">
+                    <span class="block text-xs font-bold text-amber-600 mb-1">최대 콤보</span>
+                    <span id="final-combo" class="font-jua text-xl sm:text-2xl text-amber-900">8콤보</span>
+                </div>
+            </div>
+
+            <!-- 문제별 결과 요약 -->
+            <div class="max-w-2xl mx-auto text-left mb-7">
+                <h3 class="font-jua text-lg text-slate-700 mb-2.5">📋 모험 기록 및 오답 노트</h3>
+                <div id="result-list" class="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    <!-- JS로 렌더링 -->
+                </div>
+            </div>
+
+            <!-- 하단 액션 버튼들 -->
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button id="retry-wrong-btn" onclick="retryWrongQuestions()" class="hidden btn-bounce w-full sm:w-auto px-5 py-3 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-jua text-base sm:text-lg">
+                    🔄 틀린 문제만 복수전 (<span id="wrong-count-badge">0</span>문제)
+                </button>
+                <button id="next-stage-btn" onclick="goNextStage()" class="hidden btn-bounce w-full sm:w-auto px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-jua text-base sm:text-lg">
+                    🚀 다음 스테이지로 출발!
+                </button>
+                <button onclick="goHome()" class="btn-bounce w-full sm:w-auto px-6 py-3 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-jua text-base sm:text-lg">
+                    🗺️ 월드맵으로 돌아가기
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 자바스크립트 RPG & 퀴즈 로직 -->
+    <script>
+        /**
+         * 효과음 모듈 (Tone.js)
+         */
+        const SoundFX = {
+            enabled: true,
+            initialized: false,
+            synth: null,
+            init() {
+                if (this.initialized) return;
+                try {
+                    this.synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                    this.synth.volume.value = -8;
+                    this.initialized = true;
+                } catch (e) {
+                    console.warn("Audio init skipped:", e);
+                }
+            },
+            playClick() {
+                if (!this.enabled) return;
+                this.init();
+                if (this.synth) this.synth.triggerAttackRelease("C5", "32n");
+            },
+            playHint() {
+                if (!this.enabled) return;
+                this.init();
+                if (this.synth) {
+                    const now = Tone.now();
+                    this.synth.triggerAttackRelease("E5", "16n", now);
+                    this.synth.triggerAttackRelease("G5", "16n", now + 0.08);
+                }
+            },
+            playAttack() {
+                if (!this.enabled) return;
+                this.init();
+                if (this.synth) {
+                    const now = Tone.now();
+                    this.synth.triggerAttackRelease("G4", "32n", now);
+                    this.synth.triggerAttackRelease("C5", "16n", now + 0.05);
+                    this.synth.triggerAttackRelease("E5", "16n", now + 0.12);
+                    this.synth.triggerAttackRelease("G5", "8n", now + 0.20);
+                }
+            },
+            playLevelUp() {
+                if (!this.enabled) return;
+                this.init();
+                if (this.synth) {
+                    const now = Tone.now();
+                    ["C5", "E5", "G5", "C6", "E6"].forEach((note, i) => {
+                        this.synth.triggerAttackRelease(note, "16n", now + i * 0.09);
+                    });
+                }
+            },
+            playWrong() {
+                if (!this.enabled) return;
+                this.init();
+                if (this.synth) {
+                    const now = Tone.now();
+                    this.synth.triggerAttackRelease("E4", "16n", now);
+                    this.synth.triggerAttackRelease("Eb4", "8n", now + 0.12);
+                }
+            }
+        };
+
+        function toggleSound() {
+            SoundFX.enabled = !SoundFX.enabled;
+            document.getElementById('sound-toggle-btn').textContent = SoundFX.enabled ? '🔊' : '🔇';
+            if (SoundFX.enabled) SoundFX.playClick();
+        }
+
+        /**
+         * 용사 등급(레벨) 테이블
+         */
+        const HERO_RANKS = [
+            { level: 1, minExp: 0, title: "견습 탐험가" },
+            { level: 2, minExp: 80, title: "원주 견습생" },
+            { level: 3, minExp: 180, title: "반지름 수호자" },
+            { level: 4, minExp: 300, title: "부채꼴 검사" },
+            { level: 5, minExp: 450, title: "꽃밭 현자" },
+            { level: 6, minExp: 650, title: "도형 대마스터" }
+        ];
+
+        /**
+         * 4대 월드 스테이지 정보
+         */
+        const STAGES = {
+            1: {
+                id: 1,
+                name: "Stage 1: 원주 기초 마을",
+                icon: "🌲",
+                monsterName: "원주 슬라임",
+                monsterEmoji: "🟢",
+                maxHp: 80
+            },
+            2: {
+                id: 2,
+                name: "Stage 2: 원의 넓이 숲",
+                icon: "🌳",
+                monsterName: "넓이 바위골렘",
+                monsterEmoji: "🗿",
+                maxHp: 80
+            },
+            3: {
+                id: 3,
+                name: "Stage 3: 도형 변신 협곡",
+                icon: "⛰️",
+                monsterName: "트랙 와이번",
+                monsterEmoji: "🐉",
+                maxHp: 80
+            },
+            4: {
+                id: 4,
+                name: "Stage 4: 꽃밭과 부채의 마왕성",
+                icon: "🏰",
+                monsterName: "도형 대마왕",
+                monsterEmoji: "😈",
+                maxHp: 80
+            },
+            0: {
+                id: 0,
+                name: "무한 챌린지: 차원의 미궁",
+                icon: "🌌",
+                monsterName: "혼돈의 키메라",
+                monsterEmoji: "🦁",
+                maxHp: 120
+            }
+        };
+
+        /**
+         * RPG 전역 상태 관리
+         */
+        let gameState = {
+            pi: 3.14,
+            totalExp: 0,
+            clearedStages: new Set(),
+            currentStageId: 1,
+            questions: [],
+            currentIndex: 0,
+            hearts: 5,
+            maxHearts: 5,
+            monsterHp: 80,
+            monsterMaxHp: 80,
+            combo: 0,
+            maxCombo: 0,
+            stageExpGained: 0,
+            hint1Used: false,
+            hint2Used: false,
+            answered: false,
+            history: []
+        };
+
+        function formatNum(num) {
+            return Number(num.toFixed(2));
+        }
+
+        function getHeroRankInfo(exp) {
+            let current = HERO_RANKS[0];
+            let next = HERO_RANKS[1];
+            for (let i = 0; i < HERO_RANKS.length; i++) {
+                if (exp >= HERO_RANKS[i].minExp) {
+                    current = HERO_RANKS[i];
+                    next = HERO_RANKS[i + 1] || null;
+                }
+            }
+            return { current, next };
+        }
+
+        /**
+         * 총 32문항 문제 은행 (Stage 1: 8문제 / Stage 2: 8문제 / Stage 3: 8문제 / Stage 4: 8문제)
+         */
+        const QUESTION_BANK = [
+            // =========================================================================
+            // [STAGE 1: 원주 기초 마을] - 원주 구하기 및 지름/반지름 역산 (8문항)
+            // =========================================================================
+            {
+                id: 101, stage: 1, category: "원주 기초", type: "둘레", unit: "cm",
+                getQuestionText: () => `지름이 <strong>10 cm</strong>인 원의 <span class="text-rose-600 underline decoration-wavy font-black">원주(원의 둘레)</span>는 몇 cm인가요?`,
+                getHint1: () => `원주는 <strong>(지름) × (원주율)</strong>로 구합니다. 그림에 지름이 10cm로 바로 주어져 있어요!`,
+                getHint2: (pi) => `지름 10 × ${pi}`,
+                calculate: (pi) => {
+                    const ans = formatNum(10 * pi);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(5 * pi), reason: "10cm는 이미 지름이에요! 2로 나누어 반지름(5)을 곱하면 안 됩니다." },
+                            { val: formatNum(20 * pi), reason: "10cm는 반지름이 아니라 지름이에요! 2배(20)를 하지 말고 바로 원주율을 곱하세요." },
+                            { val: formatNum(5 * 5 * pi), reason: "이 값은 원의 '넓이'예요! 원주는 지름 × 원주율입니다." }
+                        ],
+                        explanation: `원주 = 지름 × 원주율이므로 10 × ${pi} = <strong>${ans} cm</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <circle cx="130" cy="130" r="85" fill="#e0f2fe" stroke="#0284c7" stroke-width="3.5"/>
+                        <circle cx="130" cy="130" r="3.5" fill="#0f172a"/>
+                        <line x1="45" y1="130" x2="215" y2="130" stroke="#0f172a" stroke-width="2.5"/>
+                        <text x="130" y="120" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a">10 cm</text>
+                        ${showGuide ? `
+                            <circle cx="130" cy="130" r="85" fill="none" stroke="#e11d48" stroke-width="4.5" class="guide-line"/>
+                            <text x="130" y="238" text-anchor="middle" font-size="12" font-weight="bold" fill="#e11d48">원주 = 지름(10) × 원주율</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 102, stage: 1, category: "원주 기초", type: "둘레", unit: "cm",
+                getQuestionText: () => `반지름이 <strong>4 cm</strong>인 원의 <span class="text-rose-600 underline decoration-wavy font-black">원주</span>는 몇 cm인가요?`,
+                getHint1: () => `그림에 주어진 4cm는 <strong>반지름</strong>입니다! 원주를 구하려면 먼저 반지름을 2배 하여 <strong>지름(8 cm)</strong>을 구해야 해요.`,
+                getHint2: (pi) => `(반지름 4 × 2) × ${pi} = 8 × ${pi}`,
+                calculate: (pi) => {
+                    const ans = formatNum(8 * pi);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(4 * pi), reason: "함정 주의! 4cm는 '반지름'이에요. 지름(4 × 2 = 8cm)에 원주율을 곱해야 합니다!" },
+                            { val: formatNum(4 * 4 * pi), reason: "반지름 × 반지름 × 원주율은 원의 '넓이' 공식이에요!" }
+                        ],
+                        explanation: `반지름이 4cm이므로 지름은 4 × 2 = 8cm입니다. 따라서 원주는 8 × ${pi} = <strong>${ans} cm</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <circle cx="130" cy="130" r="80" fill="#dcfce7" stroke="#16a34a" stroke-width="3.5"/>
+                        <circle cx="130" cy="130" r="3.5" fill="#0f172a"/>
+                        <line x1="130" y1="130" x2="210" y2="130" stroke="#0f172a" stroke-width="2.5"/>
+                        <text x="170" y="120" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a">4 cm</text>
+                        ${showGuide ? `
+                            <line x1="50" y1="130" x2="130" y2="130" stroke="#e11d48" stroke-width="3" class="guide-line"/>
+                            <text x="90" y="120" text-anchor="middle" font-size="14" font-weight="bold" fill="#e11d48">4 cm</text>
+                            <text x="130" y="236" text-anchor="middle" font-size="12" font-weight="bold" fill="#e11d48">반지름이 4cm이므로 지름은 8cm!</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 103, stage: 1, category: "원주 기초", type: "둘레", unit: "m",
+                getQuestionText: () => `지름이 <strong>15 m</strong>인 원형 연못의 둘레(<span class="text-rose-600 underline decoration-wavy font-black">원주</span>)는 몇 m인가요?`,
+                getHint1: () => `지름이 15m로 주어졌으므로, <strong>15 × 원주율</strong>을 바로 계산하면 됩니다.`,
+                getHint2: (pi) => `15 × ${pi}`,
+                calculate: (pi) => {
+                    const ans = formatNum(15 * pi);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(30 * pi), reason: "15m는 반지름이 아니라 이미 지름이에요!" },
+                            { val: formatNum(7.5 * pi), reason: "15m는 지름이므로 반으로 나누지 않고 바로 원주율을 곱합니다." }
+                        ],
+                        explanation: `원주 = 지름 × 원주율이므로 15 × ${pi} = <strong>${ans} m</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <circle cx="130" cy="130" r="88" fill="#bae6fd" stroke="#0369a1" stroke-width="3.5"/>
+                        <line x1="42" y1="130" x2="218" y2="130" stroke="#0f172a" stroke-width="2.5"/>
+                        <text x="130" y="120" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a">15 m</text>
+                        ${showGuide ? `
+                            <circle cx="130" cy="130" r="88" fill="none" stroke="#e11d48" stroke-width="4" class="guide-line"/>
+                            <text x="130" y="240" text-anchor="middle" font-size="12" font-weight="bold" fill="#0369a1">지름 15m × 원주율</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 104, stage: 1, category: "원주 기초", type: "둘레", unit: "cm",
+                getQuestionText: () => `반지름이 <strong>7 cm</strong>인 시계의 테두리 길이(<span class="text-rose-600 underline decoration-wavy font-black">원주</span>)는 몇 cm인가요?`,
+                getHint1: () => `반지름이 7cm이므로 지름은 <strong>7 × 2 = 14 cm</strong>입니다. 지름에 원주율을 곱하세요.`,
+                getHint2: (pi) => `(7 × 2) × ${pi} = 14 × ${pi}`,
+                calculate: (pi) => {
+                    const ans = formatNum(14 * pi);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(7 * pi), reason: "7cm는 반지름이에요! 지름(14cm)에 원주율을 곱해야 합니다." },
+                            { val: formatNum(49 * pi), reason: "7 × 7 × 원주율은 원의 '넓이'예요!" }
+                        ],
+                        explanation: `지름은 7 × 2 = 14cm이므로 원주는 14 × ${pi} = <strong>${ans} cm</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <circle cx="130" cy="130" r="82" fill="#fef9c3" stroke="#ca8a04" stroke-width="4"/>
+                        <circle cx="130" cy="130" r="3.5" fill="#0f172a"/>
+                        <line x1="130" y1="130" x2="130" y2="48" stroke="#0f172a" stroke-width="2.5"/>
+                        <text x="155" y="92" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">7 cm</text>
+                        ${showGuide ? `
+                            <line x1="130" y1="130" x2="130" y2="212" stroke="#e11d48" stroke-width="3" class="guide-line"/>
+                            <text x="130" y="238" text-anchor="middle" font-size="12" font-weight="bold" fill="#e11d48">지름 = 7 × 2 = 14 cm</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 105, stage: 1, category: "원주 역산하기", type: "지름", unit: "cm",
+                getQuestionText: (pi) => `원주가 <strong>${formatNum(12 * pi)} cm</strong>인 원의 <span class="text-indigo-600 underline decoration-wavy font-black">지름</span>은 몇 cm인가요?`,
+                getHint1: () => `원주 = 지름 × 원주율이므로, 거꾸로 <strong>(원주) ÷ (원주율)</strong>을 계산하면 지름이 나옵니다!`,
+                getHint2: (pi) => `${formatNum(12 * pi)} ÷ ${pi}`,
+                calculate: (pi) => {
+                    return {
+                        answer: 12,
+                        distractors: [
+                            { val: 6, reason: "6cm는 '반지름'이에요! 문제에서는 '지름'을 묻고 있습니다." },
+                            { val: 24, reason: "원주를 원주율로 나눈 값이 바로 지름입니다. 2를 더 곱하지 마세요!" }
+                        ],
+                        explanation: `지름 = 원주 ÷ 원주율이므로 ${formatNum(12 * pi)} ÷ ${pi} = <strong>12 cm</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <circle cx="130" cy="130" r="82" fill="#f3e8ff" stroke="#7e22ce" stroke-width="3.5"/>
+                        <line x1="48" y1="130" x2="212" y2="130" stroke="#e11d48" stroke-width="2.5" stroke-dasharray="5,5"/>
+                        <text x="130" y="120" text-anchor="middle" font-size="16" font-weight="bold" fill="#e11d48">지름 = ? cm</text>
+                        ${showGuide ? `
+                            <text x="130" y="236" text-anchor="middle" font-size="12" font-weight="bold" fill="#7e22ce">원주 ÷ 원주율 = 지름!</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 106, stage: 1, category: "원주 역산하기", type: "반지름", unit: "cm",
+                getQuestionText: (pi) => `원주가 <strong>${formatNum(18 * pi)} cm</strong>인 원의 <span class="text-indigo-600 underline decoration-wavy font-black">반지름</span>은 몇 cm인가요?`,
+                getHint1: () => `먼저 <strong>(원주) ÷ (원주율)</strong>로 지름을 구한 다음, 반지름을 구하기 위해 <strong>÷ 2</strong>를 해야 합니다!`,
+                getHint2: (pi) => `(${formatNum(18 * pi)} ÷ ${pi}) ÷ 2`,
+                calculate: (pi) => {
+                    return {
+                        answer: 9,
+                        distractors: [
+                            { val: 18, reason: "18cm는 '지름'이에요! 문제에서는 '반지름'을 물었으므로 2로 나누어야 합니다." },
+                            { val: 36, reason: "지름(18cm)을 2로 나누어 반지름을 구해야 해요!" }
+                        ],
+                        explanation: `지름은 ${formatNum(18 * pi)} ÷ ${pi} = 18cm이고, 반지름은 지름의 절반이므로 18 ÷ 2 = <strong>9 cm</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <circle cx="130" cy="130" r="82" fill="#ffe4e6" stroke="#e11d48" stroke-width="3.5"/>
+                        <circle cx="130" cy="130" r="3.5" fill="#0f172a"/>
+                        <line x1="130" y1="130" x2="212" y2="130" stroke="#0284c7" stroke-width="3"/>
+                        <text x="171" y="120" text-anchor="middle" font-size="15" font-weight="bold" fill="#0284c7">반지름 = ?</text>
+                        ${showGuide ? `
+                            <text x="130" y="236" text-anchor="middle" font-size="12" font-weight="bold" fill="#e11d48">지름(18cm)을 먼저 구한 뒤 ÷ 2!</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 107, stage: 1, category: "실생활 원주", type: "거리", unit: "cm",
+                getQuestionText: () => `지름이 <strong>20 cm</strong>인 자전거 바퀴가 앞으로 <strong>3바퀴</strong> 굴러갔을 때 이동한 거리는 몇 cm인가요?`,
+                getHint1: () => `바퀴가 1바퀴 굴러간 거리는 <strong>원의 둘레(원주)</strong>와 같습니다! 1바퀴 거리를 구한 뒤 × 3을 하세요.`,
+                getHint2: (pi) => `(지름 20 × ${pi}) × 3`,
+                calculate: (pi) => {
+                    const oneTurn = formatNum(20 * pi);
+                    const ans = formatNum(oneTurn * 3);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: oneTurn, reason: "1바퀴 굴러간 거리만 구했어요! 문제에서는 '3바퀴' 굴러간 거리를 물었습니다." },
+                            { val: formatNum(10 * pi * 3), reason: "20cm는 지름이에요! 반으로 나누지 말고 20 × 원주율로 1바퀴 거리를 구하세요." }
+                        ],
+                        explanation: `1바퀴 거리(원주) = 20 × ${pi} = ${oneTurn}cm이고, 3바퀴 굴러갔으므로 ${oneTurn} × 3 = <strong>${ans} cm</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 220" class="w-full h-full">
+                        <circle cx="80" cy="110" r="55" fill="#e2e8f0" stroke="#334155" stroke-width="5"/>
+                        <circle cx="80" cy="110" r="8" fill="#334155"/>
+                        <line x1="80" y1="55" x2="80" y2="165" stroke="#0284c7" stroke-width="2.5"/>
+                        <text x="106" y="105" font-size="13" font-weight="bold" fill="#0284c7">20 cm</text>
+                        <line x1="25" y1="168" x2="235" y2="168" stroke="#64748b" stroke-width="2.5"/>
+                        <path d="M 145 110 L 215 110" stroke="#e11d48" stroke-width="3" marker-end="url(#arrow)"/>
+                        <text x="180" y="98" text-anchor="middle" font-size="13" font-weight="bold" fill="#e11d48">3바퀴 굴리기!</text>
+                        ${showGuide ? `
+                            <text x="130" y="196" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">1바퀴 거리(20 × 원주율) × 3</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 108, stage: 1, category: "원주 비교", type: "차이", unit: "cm",
+                getQuestionText: () => `지름이 <strong>12 cm</strong>인 큰 원과 지름이 <strong>7 cm</strong>인 작은 원의 <span class="text-rose-600 underline decoration-wavy font-black">원주의 차</span>는 몇 cm인가요?`,
+                getHint1: () => `큰 원의 원주에서 작은 원의 원주를 빼면 됩니다! <strong>(12 × 원주율) - (7 × 원주율)</strong>은 (12 - 7) × 원주율과도 같아요.`,
+                getHint2: (pi) => `(12 × ${pi}) - (7 × ${pi}) = 5 × ${pi}`,
+                calculate: (pi) => {
+                    const ans = formatNum(5 * pi);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(19 * pi), reason: "두 원의 원주의 '합'이 아니라 '차(빼기)'를 구해야 해요!" },
+                            { val: 5, reason: "지름의 차(5cm)에 원주율을 곱해야 원주의 차가 됩니다!" }
+                        ],
+                        explanation: `큰 원의 원주(${formatNum(12 * pi)}cm)에서 작은 원의 원주(${formatNum(7 * pi)}cm)를 빼면 <strong>${ans} cm</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 220" class="w-full h-full">
+                        <circle cx="85" cy="110" r="62" fill="#bae6fd" stroke="#0284c7" stroke-width="3"/>
+                        <line x1="23" y1="110" x2="147" y2="110" stroke="#0f172a" stroke-width="2"/>
+                        <text x="85" y="102" text-anchor="middle" font-size="14" font-weight="bold" fill="#0f172a">12 cm</text>
+                        
+                        <circle cx="195" cy="110" r="38" fill="#fed7aa" stroke="#ea580c" stroke-width="3"/>
+                        <line x1="157" y1="110" x2="233" y2="110" stroke="#0f172a" stroke-width="2"/>
+                        <text x="195" y="102" text-anchor="middle" font-size="14" font-weight="bold" fill="#0f172a">7 cm</text>
+                        ${showGuide ? `
+                            <text x="130" y="198" text-anchor="middle" font-size="12" font-weight="bold" fill="#e11d48">(12 - 7) × 원주율 = 5 × 원주율</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+
+            // =========================================================================
+            // [STAGE 2: 원의 넓이 숲] - 원의 넓이 기초, 반원/사분원 넓이 (8문항)
+            // =========================================================================
+            {
+                id: 201, stage: 2, category: "원의 넓이 기초", type: "넓이", unit: "㎠",
+                getQuestionText: () => `반지름이 <strong>5 cm</strong>인 원의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `원의 넓이는 <strong>(반지름) × (반지름) × (원주율)</strong>입니다. 그림에 반지름 5cm가 주어져 있어요!`,
+                getHint2: (pi) => `5 × 5 × ${pi} = 25 × ${pi}`,
+                calculate: (pi) => {
+                    const ans = formatNum(25 * pi);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(10 * pi), reason: "10 × 원주율은 원의 '둘레(원주)'예요! 넓이는 반지름 × 반지름 × 원주율입니다." },
+                            { val: formatNum(5 * pi), reason: "반지름을 한 번만 곱했어요! 5 × 5 × 원주율로 계산해야 합니다." }
+                        ],
+                        explanation: `원의 넓이 = 반지름 × 반지름 × 원주율이므로 5 × 5 × ${pi} = <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <circle cx="130" cy="130" r="82" fill="#bae6fd" stroke="#0284c7" stroke-width="3.5"/>
+                        <circle cx="130" cy="130" r="3.5" fill="#0f172a"/>
+                        <line x1="130" y1="130" x2="212" y2="130" stroke="#0f172a" stroke-width="2.5"/>
+                        <text x="171" y="120" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a">5 cm</text>
+                        ${showGuide ? `
+                            <text x="130" y="238" text-anchor="middle" font-size="12" font-weight="bold" fill="#0284c7">원의 넓이 = 반지름(5) × 반지름(5) × 원주율</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 202, stage: 2, category: "원의 넓이 기초", type: "넓이", unit: "㎠",
+                getQuestionText: () => `지름이 <strong>12 cm</strong>인 원의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `조심하세요! 그림의 12cm는 <strong>지름</strong>입니다. 넓이를 구하려면 먼저 반으로 나누어 <strong>반지름(6 cm)</strong>을 구해야 합니다!`,
+                getHint2: (pi) => `반지름 = 12 ÷ 2 = 6 → 6 × 6 × ${pi}`,
+                calculate: (pi) => {
+                    const ans = formatNum(36 * pi);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(144 * pi), reason: "함정 주의! 지름(12)을 그대로 두 번 곱했어요. 반지름(6) × 반지름(6) × 원주율로 계산하세요!" },
+                            { val: formatNum(12 * pi), reason: "12 × 원주율은 원의 '둘레(원주)'예요!" }
+                        ],
+                        explanation: `지름이 12cm이므로 반지름은 6cm입니다. 따라서 원의 넓이는 6 × 6 × ${pi} = <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <circle cx="130" cy="130" r="85" fill="#fde047" stroke="#ca8a04" stroke-width="3.5"/>
+                        <line x1="45" y1="130" x2="215" y2="130" stroke="#0f172a" stroke-width="2.5"/>
+                        <text x="130" y="120" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a">12 cm</text>
+                        ${showGuide ? `
+                            <circle cx="130" cy="130" r="4.5" fill="#e11d48"/>
+                            <line x1="130" y1="130" x2="215" y2="130" stroke="#e11d48" stroke-width="4" class="guide-line"/>
+                            <text x="172" y="148" text-anchor="middle" font-size="13" font-weight="bold" fill="#e11d48">반지름 6 cm</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 203, stage: 2, category: "원의 넓이 기초", type: "넓이", unit: "㎡",
+                getQuestionText: () => `반지름이 <strong>10 m</strong>인 원형 광장의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎡인가요?`,
+                getHint1: () => `반지름이 10m이므로 <strong>10 × 10 × 원주율</strong>을 계산하면 소수점이 오른쪽으로 두 칸 이동해요!`,
+                getHint2: (pi) => `10 × 10 × ${pi} = 100 × ${pi}`,
+                calculate: (pi) => {
+                    const ans = formatNum(100 * pi);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(20 * pi), reason: "20 × 원주율은 원의 '둘레(원주)'예요!" },
+                            { val: formatNum(10 * pi), reason: "10을 한 번만 곱했어요. 10 × 10 × 원주율입니다!" }
+                        ],
+                        explanation: `원의 넓이 = 10 × 10 × ${pi} = <strong>${ans} ㎡</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <circle cx="130" cy="130" r="88" fill="#bbf7d0" stroke="#15803d" stroke-width="3.5"/>
+                        <circle cx="130" cy="130" r="3.5" fill="#0f172a"/>
+                        <line x1="130" y1="130" x2="130" y2="42" stroke="#0f172a" stroke-width="2.5"/>
+                        <text x="158" y="88" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a">10 m</text>
+                        ${showGuide ? `
+                            <text x="130" y="240" text-anchor="middle" font-size="12" font-weight="bold" fill="#15803d">10 × 10 × 원주율</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 204, stage: 2, category: "원의 넓이 기초", type: "넓이", unit: "㎠",
+                getQuestionText: () => `지름이 <strong>8 cm</strong>인 원형 접시의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `지름이 8cm이므로 반지름은 <strong>4 cm</strong>입니다! 반지름 × 반지름 × 원주율을 계산하세요.`,
+                getHint2: (pi) => `4 × 4 × ${pi} = 16 × ${pi}`,
+                calculate: (pi) => {
+                    const ans = formatNum(16 * pi);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(64 * pi), reason: "8cm는 지름이에요! 반지름(4cm)을 두 번 곱해야 합니다." },
+                            { val: formatNum(8 * pi), reason: "8 × 원주율은 접시의 '둘레(원주)'예요!" }
+                        ],
+                        explanation: `반지름은 8 ÷ 2 = 4cm이므로 넓이는 4 × 4 × ${pi} = <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <circle cx="130" cy="130" r="80" fill="#fed7aa" stroke="#ea580c" stroke-width="3.5"/>
+                        <line x1="50" y1="130" x2="210" y2="130" stroke="#0f172a" stroke-width="2.5"/>
+                        <text x="130" y="120" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a">8 cm</text>
+                        ${showGuide ? `
+                            <text x="130" y="236" text-anchor="middle" font-size="12" font-weight="bold" fill="#ea580c">반지름 4cm → 4 × 4 × 원주율</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 205, stage: 2, category: "반원의 넓이", type: "넓이", unit: "㎠",
+                getQuestionText: () => `지름이 <strong>10 cm</strong>인 색칠한 <span class="text-sky-600 underline decoration-wavy font-black">반원의 넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `반원은 원의 딱 절반(1/2)입니다! 지름이 10cm이므로 <strong>반지름은 5cm</strong>이고, 온전한 원의 넓이를 구한 뒤 <strong>÷ 2</strong>를 하세요.`,
+                getHint2: (pi) => `(반지름 5 × 5 × ${pi}) ÷ 2`,
+                calculate: (pi) => {
+                    const ans = formatNum(25 * pi / 2);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(25 * pi), reason: "온전한 원 전체의 넓이를 구했어요! 반원이므로 마지막에 ÷ 2를 해야 해요." },
+                            { val: formatNum(100 * pi / 2), reason: "10cm는 지름이에요! 반지름은 5cm입니다." },
+                            { val: formatNum(10 * pi / 2 + 10), reason: "이 값은 반원의 '둘레'예요! 넓이를 구해야 합니다." }
+                        ],
+                        explanation: `반지름이 5cm인 원 넓이(5 × 5 × ${pi} = ${formatNum(25 * pi)}㎠)의 절반이므로 <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 220" class="w-full h-full">
+                        <path d="M 40 155 A 90 90 0 0 1 220 155 Z" fill="#93c5fd" stroke="#2563eb" stroke-width="3.5"/>
+                        <text x="130" y="178" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a">10 cm</text>
+                        ${showGuide ? `
+                            <line x1="130" y1="65" x2="130" y2="155" stroke="#e11d48" stroke-width="3" class="guide-line"/>
+                            <text x="155" y="115" font-size="13" font-weight="bold" fill="#e11d48">반지름 5</text>
+                            <text x="130" y="204" text-anchor="middle" font-size="12" font-weight="bold" fill="#2563eb">(5 × 5 × 원주율) ÷ 2</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 206, stage: 2, category: "부채꼴(사분원) 넓이", type: "넓이", unit: "㎠",
+                getQuestionText: () => `반지름이 <strong>8 cm</strong>인 부채꼴 모양(원의 1/4)의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `중심각이 90°인 부채꼴은 원 전체 넓이의 <strong>1/4</strong>입니다! 반지름이 8cm인 원의 넓이를 구한 뒤 <strong>÷ 4</strong>를 하세요.`,
+                getHint2: (pi) => `(8 × 8 × ${pi}) ÷ 4`,
+                calculate: (pi) => {
+                    const ans = formatNum(64 * pi / 4);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(64 * pi), reason: "원 전체의 넓이예요! 원의 1/4 조각이므로 ÷ 4를 해야 합니다." },
+                            { val: formatNum(16 * pi / 4 + 16), reason: "이 값은 부채꼴의 '둘레'예요! 넓이를 구해야 합니다." }
+                        ],
+                        explanation: `반지름이 8cm인 원 넓이(8 × 8 × ${pi})의 1/4이므로 64 × ${pi} ÷ 4 = <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <path d="M 55 205 L 55 55 A 150 150 0 0 1 205 205 Z" fill="#fbcfe8" stroke="#db2777" stroke-width="3.5"/>
+                        <polyline points="55,187 73,187 73,205" fill="none" stroke="#db2777" stroke-width="2"/>
+                        <text x="130" y="228" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a">8 cm</text>
+                        <text x="32" y="135" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a" transform="rotate(-90 32 135)">8 cm</text>
+                        ${showGuide ? `
+                            <circle cx="55" cy="205" r="150" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5,5"/>
+                            <text x="150" y="110" font-size="13" font-weight="bold" fill="#db2777">원 넓이의 1/4</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 207, stage: 2, category: "원주와 넓이 연계", type: "넓이", unit: "㎠",
+                getQuestionText: (pi) => `원주가 <strong>${formatNum(6 * pi)} cm</strong>인 원의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `2단계로 풀어봅시다! ① 먼저 <strong>원주 ÷ 원주율</strong>로 지름(6cm)을 구하고 반지름(3cm)을 찾으세요. ② 그다음 <strong>반지름 × 반지름 × 원주율</strong>로 넓이를 구합니다!`,
+                getHint2: (pi) => `지름 = ${formatNum(6 * pi)} ÷ ${pi} = 6 → 반지름 3 → 3 × 3 × ${pi}`,
+                calculate: (pi) => {
+                    const ans = formatNum(9 * pi);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(36 * pi), reason: "6cm는 '지름'이에요! 반지름은 3cm이므로 3 × 3 × 원주율로 계산해야 해요." },
+                            { val: 3, reason: "3cm는 반지름이에요! 이제 3 × 3 × 원주율을 계산해 넓이를 구하세요." }
+                        ],
+                        explanation: `원주에서 지름을 구하면 ${formatNum(6 * pi)} ÷ ${pi} = 6cm, 반지름은 3cm입니다. 따라서 넓이는 3 × 3 × ${pi} = <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <circle cx="130" cy="130" r="80" fill="#ddd6fe" stroke="#6d28d9" stroke-width="3.5"/>
+                        <circle cx="130" cy="130" r="3.5" fill="#0f172a"/>
+                        <line x1="130" y1="130" x2="210" y2="130" stroke="#e11d48" stroke-width="2.5" stroke-dasharray="4,4"/>
+                        <text x="170" y="120" text-anchor="middle" font-size="14" font-weight="bold" fill="#e11d48">반지름 = ?</text>
+                        ${showGuide ? `
+                            <text x="130" y="236" text-anchor="middle" font-size="12" font-weight="bold" fill="#6d28d9">① 반지름(3cm) 찾기 → ② 3 × 3 × 원주율</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 208, stage: 2, category: "정사각형 속 최대 원", type: "넓이", unit: "㎠",
+                getQuestionText: () => `한 변이 <strong>10 cm</strong>인 정사각형 안에 꼭 맞게 들어가는 가장 큰 원의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `정사각형에 꼭 맞는 원의 <strong>지름은 정사각형의 한 변(10 cm)</strong>과 같습니다! 따라서 반지름은 5cm입니다.`,
+                getHint2: (pi) => `반지름 = 10 ÷ 2 = 5 → 5 × 5 × ${pi}`,
+                calculate: (pi) => {
+                    const ans = formatNum(25 * pi);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(100 * pi), reason: "정사각형의 한 변(10cm)은 원의 '지름'이에요! 반지름은 5cm입니다." },
+                            { val: formatNum(100 - 25 * pi), reason: "이 값은 정사각형에서 원을 뺀 나머지 모서리 부분의 넓이예요!" }
+                        ],
+                        explanation: `원의 지름이 10cm이므로 반지름은 5cm입니다. 원의 넓이는 5 × 5 × ${pi} = <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <rect x="45" y="45" width="170" height="170" fill="#f8fafc" stroke="#64748b" stroke-width="2.5"/>
+                        <circle cx="130" cy="130" r="85" fill="#bae6fd" stroke="#0284c7" stroke-width="3.5"/>
+                        <text x="130" y="238" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">10 cm</text>
+                        ${showGuide ? `
+                            <line x1="45" y1="130" x2="215" y2="130" stroke="#e11d48" stroke-width="2.5" class="guide-line"/>
+                            <text x="130" y="122" text-anchor="middle" font-size="13" font-weight="bold" fill="#e11d48">지름 = 10cm (반지름 5cm)</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+
+            // =========================================================================
+            // [STAGE 3: 도형 변신 협곡] - 반원/사분원 둘레, 트랙, 도넛 등 중급 응용 (8문항)
+            // =========================================================================
+            {
+                id: 301, stage: 3, category: "반원의 둘레", type: "둘레", unit: "cm",
+                getQuestionText: () => `지름이 <strong>10 cm</strong>인 색칠한 <span class="text-rose-600 underline decoration-wavy font-black">반원의 둘레</span>는 몇 cm인가요?`,
+                getHint1: () => `가장 많이 실수하는 문제! 반원의 둘레는 <strong>[굽은 선(원주의 절반)] + [아래쪽 직선(지름 10cm)]</strong>을 꼭 함께 더해야 합니다!`,
+                getHint2: (pi) => `(지름 10 × ${pi} ÷ 2) + 지름 10`,
+                calculate: (pi) => {
+                    const arc = formatNum(10 * pi / 2);
+                    const ans = formatNum(arc + 10);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: arc, reason: "함정에 빠졌어요! 위쪽 굽은 선만 구했네요. 아래쪽 직선 지름(10cm)을 꼭 더해야 반원의 둘레가 됩니다!" },
+                            { val: formatNum(10 * pi + 10), reason: "온전한 원이 아니라 반원이므로 원주를 2로 나눈 뒤 지름을 더해야 해요!" }
+                        ],
+                        explanation: `굽은 선 길이(10 × ${pi} ÷ 2 = ${arc}cm)에 아래쪽 지름(10cm)을 더해 <strong>${ans} cm</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 220" class="w-full h-full">
+                        <path d="M 40 155 A 90 90 0 0 1 220 155 Z" fill="#fda4af" stroke="#e11d48" stroke-width="3.5"/>
+                        <text x="130" y="178" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a">10 cm</text>
+                        ${showGuide ? `
+                            <line x1="40" y1="155" x2="220" y2="155" stroke="#0284c7" stroke-width="5" class="guide-line"/>
+                            <text x="130" y="142" text-anchor="middle" font-size="12" font-weight="bold" fill="#0284c7">이 직선(10cm)도 꼭 더하기!</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 302, stage: 3, category: "부채꼴 (사분원)", type: "둘레", unit: "cm",
+                getQuestionText: () => `반지름이 <strong>10 cm</strong>인 부채꼴 모양(원의 1/4)의 <span class="text-rose-600 underline decoration-wavy font-black">둘레</span>는 몇 cm인가요?`,
+                getHint1: () => `굽은 선(호)은 원둘레의 1/4이고, 여기에 양쪽 직선인 <strong>반지름 2개(10cm + 10cm)</strong>를 꼭 더해야 합니다!`,
+                getHint2: (pi) => `(지름 20 × ${pi} ÷ 4) + (반지름 10 × 2)`,
+                calculate: (pi) => {
+                    const arc = formatNum(20 * pi / 4);
+                    const ans = formatNum(arc + 20);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: arc, reason: "굽은 선(호)의 길이만 구했어요! 직선 부분(반지름 10cm × 2 = 20cm)을 꼭 더해야 둘레가 됩니다." },
+                            { val: formatNum(10 * pi / 4 + 20), reason: "원둘레를 구할 때는 반지름(10)이 아니라 지름(20)에 원주율을 곱해야 해요!" }
+                        ],
+                        explanation: `원둘레(20 × ${pi})의 1/4인 ${arc}cm에 양쪽 직선 부분(20cm)을 더해 <strong>${ans} cm</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <path d="M 50 210 L 50 50 A 160 160 0 0 1 210 210 Z" fill="#bae6fd" stroke="#0284c7" stroke-width="3.5" stroke-linejoin="round"/>
+                        <polyline points="50,192 68,192 68,210" fill="none" stroke="#0284c7" stroke-width="2"/>
+                        <text x="130" y="232" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a">10 cm</text>
+                        <text x="24" y="135" text-anchor="middle" font-size="16" font-weight="bold" fill="#0f172a" transform="rotate(-90 24 135)">10 cm</text>
+                        ${showGuide ? `
+                            <line x1="50" y1="210" x2="50" y2="50" stroke="#e11d48" stroke-width="4" class="guide-line"/>
+                            <line x1="50" y1="210" x2="210" y2="210" stroke="#e11d48" stroke-width="4" class="guide-line"/>
+                            <text x="130" y="198" text-anchor="middle" font-size="12" font-weight="bold" fill="#e11d48">직선 2개(20cm) 잊지 말기!</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 303, stage: 3, category: "운동장 트랙 모양", type: "둘레", unit: "m",
+                getQuestionText: () => `직사각형 양쪽에 반원이 붙어 있는 운동장 트랙의 바깥쪽 <span class="text-rose-600 underline decoration-wavy font-black">둘레</span>는 몇 m인가요?`,
+                getHint1: () => `왼쪽 반원과 오른쪽 반원의 곡선을 합치면 <strong>지름이 20 m인 원 1개의 둘레</strong>가 됩니다! 가운데 위·아래 직선 2개(30m × 2)도 더해주세요.`,
+                getHint2: (pi) => `(지름 20 × ${pi}) + (직선 30 × 2)`,
+                calculate: (pi) => {
+                    const circlePeri = formatNum(20 * pi);
+                    const ans = formatNum(circlePeri + 60);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(circlePeri + 100), reason: "안쪽에 있는 점선(세로 20m × 2)은 바깥쪽 둘레가 아니므로 더하면 안 돼요!" },
+                            { val: circlePeri, reason: "양쪽 반원을 합친 원의 둘레만 구했어요. 가운데 직선 30m 두 개를 더해야 해요!" }
+                        ],
+                        explanation: `양쪽 반원을 합치면 지름 20m인 원 1개의 둘레(${circlePeri}m)가 되고, 위아래 직선(60m)을 더해 <strong>${ans} m</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 280 220" class="w-full h-full">
+                        <path d="M 85 55 L 195 55 A 55 55 0 0 1 195 165 L 85 165 A 55 55 0 0 1 85 55 Z" fill="#dcfce7" stroke="#16a34a" stroke-width="3.5"/>
+                        <line x1="85" y1="55" x2="85" y2="165" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4,4"/>
+                        <line x1="195" y1="55" x2="195" y2="165" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4,4"/>
+                        <text x="140" y="44" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">30 m</text>
+                        <text x="112" y="115" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">20 m</text>
+                        ${showGuide ? `
+                            <path d="M 85 55 A 55 55 0 0 0 85 165" fill="none" stroke="#e11d48" stroke-width="4" class="guide-line"/>
+                            <path d="M 195 55 A 55 55 0 0 1 195 165" fill="none" stroke="#e11d48" stroke-width="4" class="guide-line"/>
+                            <text x="140" y="192" text-anchor="middle" font-size="12" font-weight="bold" fill="#e11d48">양쪽 반원 곡선 = 원 1개 둘레!</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 304, stage: 3, category: "운동장 트랙 모양", type: "넓이", unit: "㎠",
+                getQuestionText: () => `직사각형 양쪽에 반원이 붙어 있는 도형의 전체 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `양쪽의 반원 2개를 합치면 <strong>반지름이 5 cm인 원 1개</strong>가 됩니다! 원 1개의 넓이와 가운데 직사각형의 넓이를 더하세요.`,
+                getHint2: (pi) => `(반지름 5 × 5 × ${pi}) + (가로 12 × 세로 10)`,
+                calculate: (pi) => {
+                    const circleArea = formatNum(5 * 5 * pi);
+                    const ans = formatNum(circleArea + 120);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(10 * 10 * pi + 120), reason: "10cm는 지름이에요! 원의 넓이는 반지름(5) × 반지름(5) × 원주율로 구해야 합니다." },
+                            { val: circleArea, reason: "양쪽 반원을 합친 원의 넓이만 구했어요. 가운데 직사각형 넓이(120㎠)도 더해야 해요!" }
+                        ],
+                        explanation: `반지름 5cm인 원 1개의 넓이(${circleArea}㎠)와 직사각형 넓이(12 × 10 = 120㎠)를 더해 <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 280 220" class="w-full h-full">
+                        <path d="M 85 55 L 195 55 A 55 55 0 0 1 195 165 L 85 165 A 55 55 0 0 1 85 55 Z" fill="#fef08a" stroke="#ca8a04" stroke-width="3.5"/>
+                        <line x1="85" y1="55" x2="85" y2="165" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4,4"/>
+                        <line x1="195" y1="55" x2="195" y2="165" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4,4"/>
+                        <text x="140" y="186" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">12 cm</text>
+                        <text x="112" y="115" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">10 cm</text>
+                        ${showGuide ? `
+                            <text x="140" y="38" text-anchor="middle" font-size="12" font-weight="bold" fill="#0284c7">반원 2개 = 반지름 5cm 원 1개!</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 305, stage: 3, category: "도넛 모양 (동심원)", type: "넓이", unit: "㎠",
+                getQuestionText: () => `반지름이 <strong>8 cm</strong>인 큰 원 안에 반지름이 <strong>5 cm</strong>인 작은 원이 있습니다. 색칠한 도넛 모양 부분의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `<strong>[큰 원의 넓이]</strong>에서 가운데 뻥 뚫린 <strong>[작은 원의 넓이]</strong>를 빼주면 됩니다!`,
+                getHint2: (pi) => `(큰 원: 8 × 8 × ${pi}) - (작은 원: 5 × 5 × ${pi})`,
+                calculate: (pi) => {
+                    const bigArea = formatNum(8 * 8 * pi);
+                    const smallArea = formatNum(5 * 5 * pi);
+                    const ans = formatNum(bigArea - smallArea);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(3 * 3 * pi), reason: "주의하세요! (8 - 5) × (8 - 5) × 원주율로 계산하면 안 돼요. 각각의 원 넓이를 구한 뒤 빼야 합니다!" },
+                            { val: formatNum(bigArea + smallArea), reason: "가운데 작은 원은 뚫려 있으므로 더하지 말고 빼야 합니다!" }
+                        ],
+                        explanation: `큰 원의 넓이(${bigArea}㎠)에서 작은 원의 넓이(${smallArea}㎠)를 빼면 <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <circle cx="130" cy="130" r="95" fill="#c4b5fd" stroke="#7c3aed" stroke-width="3"/>
+                        <circle cx="130" cy="130" r="58" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5"/>
+                        <circle cx="130" cy="130" r="3.5" fill="#0f172a"/>
+                        <line x1="130" y1="130" x2="188" y2="130" stroke="#0f172a" stroke-width="2"/>
+                        <text x="159" y="122" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">5 cm</text>
+                        <line x1="130" y1="130" x2="130" y2="35" stroke="#0f172a" stroke-width="2"/>
+                        <text x="106" y="75" text-anchor="middle" font-size="13" font-weight="bold" fill="#0f172a">8 cm</text>
+                        ${showGuide ? `
+                            <text x="130" y="246" text-anchor="middle" font-size="12" font-weight="bold" fill="#7c3aed">큰 원의 넓이 - 작은 원의 넓이</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 306, stage: 3, category: "정사각형과 사분원", type: "넓이", unit: "㎠",
+                getQuestionText: () => `한 변이 <strong>6 cm</strong>인 정사각형에서 반지름이 6 cm인 부채꼴(원의 1/4)을 뺀 나머지 색칠한 부분의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `전체 <strong>[정사각형의 넓이]</strong>에서 하얀색 <strong>[부채꼴(원의 1/4)의 넓이]</strong>를 빼면 색칠한 모서리 부분의 넓이가 남습니다!`,
+                getHint2: (pi) => `(정사각형: 6 × 6) - (부채꼴: 6 × 6 × ${pi} ÷ 4)`,
+                calculate: (pi) => {
+                    const quarterArea = formatNum(6 * 6 * pi / 4);
+                    const ans = formatNum(36 - quarterArea);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: quarterArea, reason: "이 값은 하얀색 부채꼴의 넓이예요! 정사각형(36㎠)에서 이 값을 빼야 색칠한 부분이 나옵니다." }
+                        ],
+                        explanation: `정사각형의 넓이(36㎠)에서 부채꼴 넓이(${quarterArea}㎠)를 빼면 <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <rect x="45" y="45" width="170" height="170" fill="#fed7aa" stroke="#ea580c" stroke-width="3"/>
+                        <path d="M 45 215 L 45 45 A 170 170 0 0 1 215 215 Z" fill="#ffffff" stroke="#ea580c" stroke-width="3"/>
+                        <text x="130" y="238" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">6 cm</text>
+                        <text x="234" y="135" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a" transform="rotate(90 234 135)">6 cm</text>
+                        ${showGuide ? `
+                            <text x="130" y="28" text-anchor="middle" font-size="12" font-weight="bold" fill="#ea580c">정사각형 넓이 - 하얀 부채꼴(1/4원) 넓이</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 307, stage: 3, category: "반원과 직각삼각형", type: "넓이", unit: "㎠",
+                getQuestionText: () => `밑변이 <strong>8 cm</strong>, 높이가 <strong>6 cm</strong>인 직각삼각형 위에 지름이 8 cm인 반원이 붙어 있습니다. 도형 전체의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `도형을 위아래 두 조각으로 나누어 더해보세요! 위쪽은 <strong>반지름 4cm인 반원</strong>, 아래쪽은 <strong>밑변 8cm, 높이 6cm인 삼각형</strong>입니다.`,
+                getHint2: (pi) => `(반원: 4 × 4 × ${pi} ÷ 2) + (삼각형: 8 × 6 ÷ 2)`,
+                calculate: (pi) => {
+                    const semi = formatNum(16 * pi / 2);
+                    const tri = 24;
+                    const ans = formatNum(semi + tri);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(semi + 48), reason: "삼각형 넓이는 밑변 × 높이 ÷ 2로 계산해야 해요! (÷ 2를 잊지 마세요)" },
+                            { val: formatNum(16 * pi + tri), reason: "위쪽 도형은 온전한 원이 아니라 '반원'이므로 원 넓이를 2로 나누어야 해요!" }
+                        ],
+                        explanation: `위쪽 반원 넓이(4 × 4 × ${pi} ÷ 2 = ${semi}㎠)와 아래쪽 삼각형 넓이(8 × 6 ÷ 2 = 24㎠)를 더해 <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 250" class="w-full h-full">
+                        <!-- 반원 -->
+                        <path d="M 60 115 A 70 70 0 0 1 200 115 Z" fill="#fbcfe8" stroke="#db2777" stroke-width="3"/>
+                        <!-- 직각삼각형 -->
+                        <polygon points="60,115 200,115 60,210" fill="#bae6fd" stroke="#0284c7" stroke-width="3"/>
+                        <polyline points="60,130 75,130 75,115" fill="none" stroke="#0284c7" stroke-width="2"/>
+                        <text x="130" y="108" text-anchor="middle" font-size="14" font-weight="bold" fill="#0f172a">8 cm</text>
+                        <text x="36" y="168" text-anchor="middle" font-size="14" font-weight="bold" fill="#0f172a">6 cm</text>
+                        ${showGuide ? `
+                            <text x="130" y="28" text-anchor="middle" font-size="12" font-weight="bold" fill="#db2777">반원 넓이(반지름 4) + 삼각형 넓이</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 308, stage: 3, category: "정사각형 속 원 4개", type: "넓이", unit: "㎠",
+                getQuestionText: () => `한 변이 <strong>12 cm</strong>인 정사각형 안에 크기가 같은 원 4개가 꼭 맞게 들어 있습니다. 색칠한 <strong>원 4개의 넓이 합</strong>은 몇 ㎠인가요?`,
+                getHint1: () => `정사각형 한 변(12cm)에 원 2개가 나란히 들어가므로, 원 1개의 지름은 <strong>6 cm</strong>이고 <strong>반지름은 3 cm</strong>입니다! 원 1개 넓이를 구한 뒤 × 4를 하세요.`,
+                getHint2: (pi) => `(반지름 3 × 3 × ${pi}) × 4`,
+                calculate: (pi) => {
+                    const ans = formatNum(9 * pi * 4);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(9 * pi), reason: "원 1개의 넓이만 구했어요! 원이 모두 4개 있으므로 × 4를 해야 합니다." },
+                            { val: formatNum(36 * pi * 4), reason: "원 1개의 지름이 6cm이므로 반지름은 3cm입니다!" }
+                        ],
+                        explanation: `원 1개의 지름이 12 ÷ 2 = 6cm이므로 반지름은 3cm입니다. 원 4개의 넓이 합은 (3 × 3 × ${pi}) × 4 = <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <rect x="45" y="45" width="170" height="170" fill="#f8fafc" stroke="#64748b" stroke-width="2.5"/>
+                        <circle cx="87.5" cy="87.5" r="42.5" fill="#86efac" stroke="#15803d" stroke-width="2.5"/>
+                        <circle cx="172.5" cy="87.5" r="42.5" fill="#86efac" stroke="#15803d" stroke-width="2.5"/>
+                        <circle cx="87.5" cy="172.5" r="42.5" fill="#86efac" stroke="#15803d" stroke-width="2.5"/>
+                        <circle cx="172.5" cy="172.5" r="42.5" fill="#86efac" stroke="#15803d" stroke-width="2.5"/>
+                        <text x="130" y="238" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">12 cm</text>
+                        ${showGuide ? `
+                            <line x1="45" y1="87.5" x2="130" y2="87.5" stroke="#e11d48" stroke-width="2.5" class="guide-line"/>
+                            <text x="87.5" y="80" text-anchor="middle" font-size="11" font-weight="bold" fill="#e11d48">지름 6cm</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+
+            // =========================================================================
+            // [STAGE 4: 꽃밭과 부채의 마왕성] - 꽃밭, 네잎클로버, 태극 무늬 등 고난도 응용 (8문항)
+            // =========================================================================
+            {
+                id: 401, stage: 4, category: "태극 무늬 / 물결 모양", type: "둘레", unit: "cm",
+                getQuestionText: () => `큰 반원 안에 작은 반원 2개가 이어진 색칠한 태극 무늬 부분의 <span class="text-rose-600 underline decoration-wavy font-black">둘레</span>는 몇 cm인가요?`,
+                getHint1: () => `색칠한 부분의 테두리는 총 3개의 곡선으로 이루어져 있어요! 위쪽 <strong>큰 반원(지름 20cm)</strong>의 곡선 1개와, 안쪽 <strong>작은 반원(지름 10cm) 2개</strong>의 곡선을 모두 더해보세요.`,
+                getHint2: (pi) => `(큰 원둘레: 20 × ${pi} ÷ 2) + (작은 원둘레: 10 × ${pi})`,
+                calculate: (pi) => {
+                    const bigHalf = formatNum(20 * pi / 2);
+                    const smallFull = formatNum(10 * pi);
+                    const ans = formatNum(bigHalf + smallFull);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: bigHalf, reason: "바깥쪽 큰 반원의 곡선만 구했어요! 안쪽의 S자 물결 곡선(작은 원 1개 둘레)도 테두리랍니다." },
+                            { val: formatNum(20 * pi), reason: "큰 원 전체 둘레가 아니라, 위쪽 큰 반원(÷2)과 안쪽 작은 반원 2개를 합쳐야 해요!" }
+                        ],
+                        explanation: `위쪽 큰 반원 곡선(${bigHalf}cm)과 안쪽 작은 반원 2개(= 지름 10cm 원 1개 둘레, ${smallFull}cm)를 더해 <strong>${ans} cm</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 240" class="w-full h-full">
+                        <line x1="30" y1="130" x2="230" y2="130" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4"/>
+                        <path d="M 30 130 A 100 100 0 0 1 230 130 A 50 50 0 0 1 130 130 A 50 50 0 0 0 30 130 Z" fill="#fda4af" stroke="#e11d48" stroke-width="3.5"/>
+                        <text x="80" y="152" text-anchor="middle" font-size="14" font-weight="bold" fill="#0f172a">10 cm</text>
+                        <text x="180" y="152" text-anchor="middle" font-size="14" font-weight="bold" fill="#0f172a">10 cm</text>
+                        ${showGuide ? `
+                            <path d="M 30 130 A 100 100 0 0 1 230 130" fill="none" stroke="#0284c7" stroke-width="4.5" class="guide-line"/>
+                            <text x="130" y="22" text-anchor="middle" font-size="12" font-weight="bold" fill="#0284c7">① 큰 반원 곡선 (지름 20cm)</text>
+                            <text x="130" y="198" text-anchor="middle" font-size="12" font-weight="bold" fill="#e11d48">② 작은 반원 2개 = 원 1개 둘레!</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 402, stage: 4, category: "태극 무늬 / 넓이 이동", type: "넓이", unit: "㎠",
+                getQuestionText: () => `큰 반원 안에 작은 반원 2개가 그려진 태극 무늬에서 색칠한 부분의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `오른쪽 아래로 볼록 튀어나온 색칠된 반원을 떼어서, 왼쪽 아래의 하얀 반원 빈칸에 쏙 끼워 넣으면 <strong>반지름이 10 cm인 큰 반원 1개</strong>가 됩니다!`,
+                getHint2: (pi) => `반지름 10 × 10 × ${pi} ÷ 2`,
+                calculate: (pi) => {
+                    const ans = formatNum(10 * 10 * pi / 2);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(10 * 10 * pi), reason: "큰 원 전체가 아니라 큰 반원(÷2)의 넓이와 같아요!" },
+                            { val: formatNum(20 * 20 * pi / 2), reason: "20cm는 지름이에요! 반지름은 10cm입니다." }
+                        ],
+                        explanation: `오른쪽 아래 색칠된 반원을 왼쪽 빈 반원 자리에 옮기면 반지름 10cm인 큰 반원 1개가 됩니다. 따라서 10 × 10 × ${pi} ÷ 2 = <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 240" class="w-full h-full">
+                        <path d="M 30 120 A 100 100 0 0 0 230 120" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4,4"/>
+                        <line x1="30" y1="120" x2="230" y2="120" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4"/>
+                        <path d="M 30 120 A 100 100 0 0 1 230 120 A 50 50 0 0 1 130 120 A 50 50 0 0 0 30 120 Z" fill="#93c5fd" stroke="#2563eb" stroke-width="3"/>
+                        <text x="130" y="110" text-anchor="middle" font-size="14" font-weight="bold" fill="#0f172a">지름 20 cm</text>
+                        ${showGuide ? `
+                            <path d="M 180 145 Q 130 190 80 145" fill="none" stroke="#e11d48" stroke-width="3" class="guide-line"/>
+                            <polygon points="80,145 90,142 86,153" fill="#e11d48"/>
+                            <text x="130" y="205" text-anchor="middle" font-size="12" font-weight="bold" fill="#e11d48">볼록한 부분을 빈칸에 쏙 옮기면 큰 반원!</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 403, stage: 4, category: "꽃밭 (나뭇잎 모양)", type: "둘레", unit: "m",
+                getQuestionText: () => `한 변이 <strong>10 m</strong>인 정사각형 꽃밭 안에 색칠된 나뭇잎 모양의 <span class="text-rose-600 underline decoration-wavy font-black">둘레</span>는 몇 m인가요?`,
+                getHint1: () => `나뭇잎 모양의 위쪽 굽은 선과 아래쪽 굽은 선은 각각 반지름이 10 m인 부채꼴(원의 1/4)의 곡선이므로, 둘을 합치면 <strong>지름 20 m인 반원(원의 1/2)의 곡선</strong>과 같습니다.`,
+                getHint2: (pi) => `지름 20 × ${pi} ÷ 2`,
+                calculate: (pi) => {
+                    const ans = formatNum(20 * pi / 2);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(10 * pi / 2), reason: "정사각형 한 변(10m)이 부채꼴의 '반지름'이므로 지름은 20m입니다!" },
+                            { val: formatNum(20 * pi), reason: "곡선 2개를 합치면 원 전체가 아니라 원의 절반(반원)의 둘레가 됩니다." }
+                        ],
+                        explanation: `두 곡선을 합치면 지름 20m인 원둘레의 1/2이므로 20 × ${pi} ÷ 2 = <strong>${ans} m</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <rect x="45" y="45" width="170" height="170" fill="#f8fafc" stroke="#64748b" stroke-width="2.5"/>
+                        <path d="M 45 215 A 170 170 0 0 1 215 45 A 170 170 0 0 1 45 215 Z" fill="#86efac" stroke="#15803d" stroke-width="3.5"/>
+                        <text x="130" y="238" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">10 m</text>
+                        <text x="234" y="135" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a" transform="rotate(90 234 135)">10 m</text>
+                        ${showGuide ? `
+                            <text x="130" y="28" text-anchor="middle" font-size="12" font-weight="bold" fill="#15803d">1/4 원둘레 + 1/4 원둘레 = 반원 곡선!</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 404, stage: 4, category: "꽃밭 (나뭇잎 모양)", type: "넓이", unit: "㎡",
+                getQuestionText: () => `한 변이 <strong>10 m</strong>인 정사각형 꽃밭 안에 색칠된 나뭇잎 모양의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎡인가요?`,
+                getHint1: () => `나뭇잎 모양을 대각선으로 반으로 갈라보세요! <strong>[반지름이 10m인 부채꼴(1/4원)의 넓이]</strong>에서 <strong>[직각삼각형의 넓이]</strong>를 빼면 나뭇잎 절반의 넓이가 나옵니다. 그걸 2배 해주세요!`,
+                getHint2: (pi) => `{ (10 × 10 × ${pi} ÷ 4) - (10 × 10 ÷ 2) } × 2`,
+                calculate: (pi) => {
+                    const quarter = formatNum(10 * 10 * pi / 4);
+                    const halfLeaf = formatNum(quarter - 50);
+                    const ans = formatNum(halfLeaf * 2);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: halfLeaf, reason: "나뭇잎의 절반 넓이만 구했어요! 마지막에 × 2를 해서 전체 나뭇잎 넓이를 구해야 해요." },
+                            { val: quarter, reason: "부채꼴(1/4원)의 넓이에서 직각삼각형 넓이(50㎡)를 빼야 나뭇잎 절반이 됩니다." }
+                        ],
+                        explanation: `부채꼴 넓이(${quarter}㎡)에서 삼각형 넓이(50㎡)를 뺀 값(${halfLeaf}㎡)의 2배이므로 <strong>${ans} ㎡</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <rect x="45" y="45" width="170" height="170" fill="#f8fafc" stroke="#64748b" stroke-width="2.5"/>
+                        <path d="M 45 215 A 170 170 0 0 1 215 45 A 170 170 0 0 1 45 215 Z" fill="#fde047" stroke="#ca8a04" stroke-width="3.5"/>
+                        <text x="130" y="238" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">10 m</text>
+                        <text x="24" y="135" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a" transform="rotate(-90 24 135)">10 m</text>
+                        ${showGuide ? `
+                            <line x1="45" y1="215" x2="215" y2="45" stroke="#e11d48" stroke-width="3.5" class="guide-line"/>
+                            <text x="130" y="28" text-anchor="middle" font-size="12" font-weight="bold" fill="#e11d48">대각선으로 반을 나눠 (부채꼴 - 삼각형) × 2!</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 405, stage: 4, category: "꽃밭 (네잎클로버)", type: "둘레", unit: "m",
+                getQuestionText: () => `한 변이 <strong>10 m</strong>인 정사각형 꽃밭 안에 반원 4개가 겹쳐 만들어진 색칠한 네잎클로버 모양의 <span class="text-rose-600 underline decoration-wavy font-black">둘레</span>는 몇 m인가요?`,
+                getHint1: () => `네잎클로버의 바깥 테두리를 잘 보세요! 지름이 10m인 <strong>반원 4개의 굽은 선</strong>이 모두 모여 만들어졌으므로, <strong>지름이 10m인 원 2개의 둘레</strong>와 같습니다!`,
+                getHint2: (pi) => `(지름 10 × ${pi}) × 2`,
+                calculate: (pi) => {
+                    const ans = formatNum(10 * pi * 2);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(10 * pi), reason: "반원 4개를 합치면 원 1개가 아니라 원 2개의 둘레가 됩니다!" },
+                            { val: formatNum(20 * pi * 2), reason: "반원의 지름은 정사각형의 한 변인 10m입니다!" }
+                        ],
+                        explanation: `반원 4개의 곡선을 합치면 지름 10m인 원 2개의 둘레와 같으므로 (10 × ${pi}) × 2 = <strong>${ans} m</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <rect x="45" y="45" width="170" height="170" fill="#f8fafc" stroke="#64748b" stroke-width="2.5"/>
+                        <path d="M 130 130 A 85 85 0 0 1 215 45 A 85 85 0 0 1 130 130 Z" fill="#86efac" stroke="#15803d" stroke-width="2.5"/>
+                        <path d="M 130 130 A 85 85 0 0 1 45 215 A 85 85 0 0 1 130 130 Z" fill="#86efac" stroke="#15803d" stroke-width="2.5"/>
+                        <path d="M 130 130 A 85 85 0 0 0 45 45 A 85 85 0 0 0 130 130 Z" fill="#86efac" stroke="#15803d" stroke-width="2.5"/>
+                        <path d="M 130 130 A 85 85 0 0 0 215 215 A 85 85 0 0 0 130 130 Z" fill="#86efac" stroke="#15803d" stroke-width="2.5"/>
+                        <text x="130" y="238" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">10 m</text>
+                        ${showGuide ? `
+                            <text x="130" y="28" text-anchor="middle" font-size="12" font-weight="bold" fill="#15803d">반원 4개 곡선 = 지름 10m 원 2개 둘레!</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 406, stage: 4, category: "꽃밭 (네잎클로버)", type: "넓이", unit: "㎡",
+                getQuestionText: () => `한 변이 <strong>10 m</strong>인 정사각형 꽃밭 안에 반원 4개가 겹쳐 만들어진 색칠한 네잎클로버 모양의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎡인가요?`,
+                getHint1: () => `정사각형의 네 변을 지름으로 하는 <strong>반원 4개(즉, 원 2개)</strong>를 겹쳐 놓으면, 정사각형을 덮고도 <strong>네잎클로버 부분만 한 번씩 더 겹치게</strong> 됩니다! 따라서 [원 2개의 넓이]에서 [정사각형 넓이]를 빼면 됩니다.`,
+                getHint2: (pi) => `(반지름 5 × 5 × ${pi} × 2) - (정사각형: 10 × 10)`,
+                calculate: (pi) => {
+                    const twoCircles = formatNum(5 * 5 * pi * 2);
+                    const ans = formatNum(twoCircles - 100);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: twoCircles, reason: "원 2개의 넓이 합에서 정사각형 넓이(100㎡)를 빼야 겹친 네잎클로버 넓이가 나옵니다." }
+                        ],
+                        explanation: `반원 4개(= 반지름 5m 원 2개 넓이, ${twoCircles}㎡)에서 정사각형 넓이(100㎡)를 빼면 <strong>${ans} ㎡</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <rect x="45" y="45" width="170" height="170" fill="#f8fafc" stroke="#64748b" stroke-width="2.5"/>
+                        <path d="M 130 130 A 85 85 0 0 1 215 45 A 85 85 0 0 1 130 130 Z" fill="#4ade80" stroke="#15803d" stroke-width="2.5"/>
+                        <path d="M 130 130 A 85 85 0 0 1 45 215 A 85 85 0 0 1 130 130 Z" fill="#4ade80" stroke="#15803d" stroke-width="2.5"/>
+                        <path d="M 130 130 A 85 85 0 0 0 45 45 A 85 85 0 0 0 130 130 Z" fill="#4ade80" stroke="#15803d" stroke-width="2.5"/>
+                        <path d="M 130 130 A 85 85 0 0 0 215 215 A 85 85 0 0 0 130 130 Z" fill="#4ade80" stroke="#15803d" stroke-width="2.5"/>
+                        <text x="130" y="238" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">10 m</text>
+                        ${showGuide ? `
+                            <line x1="130" y1="45" x2="130" y2="215" stroke="#e11d48" stroke-width="2.5" class="guide-line"/>
+                            <line x1="45" y1="130" x2="215" y2="130" stroke="#e11d48" stroke-width="2.5" class="guide-line"/>
+                            <text x="130" y="28" text-anchor="middle" font-size="12" font-weight="bold" fill="#15803d">(원 2개 넓이) - 정사각형 넓이</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 407, stage: 4, category: "정사각형 속 모서리 합", type: "넓이", unit: "㎠",
+                getQuestionText: () => `한 변이 <strong>10 cm</strong>인 정사각형의 네 꼭짓점을 중심으로 반지름이 5 cm인 부채꼴 4개를 그렸습니다. 가운데 색칠한 별 모양의 <span class="text-sky-600 underline decoration-wavy font-black">넓이</span>는 몇 ㎠인가요?`,
+                getHint1: () => `네 귀퉁이의 하얀 부채꼴(1/4원) 4개를 모으면 <strong>반지름이 5cm인 온전한 원 1개</strong>가 됩니다! 전체 정사각형 넓이에서 원 1개 넓이를 빼세요.`,
+                getHint2: (pi) => `(정사각형: 10 × 10) - (원 1개: 5 × 5 × ${pi})`,
+                calculate: (pi) => {
+                    const circleArea = formatNum(25 * pi);
+                    const ans = formatNum(100 - circleArea);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: circleArea, reason: "이 값은 하얀색 부채꼴 4개를 합친 원 1개의 넓이예요! 정사각형(100㎠)에서 빼야 합니다." }
+                        ],
+                        explanation: `정사각형 넓이(100㎠)에서 하얀 부채꼴 4개(= 반지름 5cm 원 1개, ${circleArea}㎠)를 빼면 <strong>${ans} ㎠</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <!-- 정사각형 전체 색칠 -->
+                        <rect x="45" y="45" width="170" height="170" fill="#a5b4fc" stroke="#4f46e5" stroke-width="3"/>
+                        <!-- 4개 모서리 부채꼴 오려내기 -->
+                        <path d="M 45 45 L 130 45 A 85 85 0 0 1 45 130 Z" fill="#ffffff" stroke="#4f46e5" stroke-width="2"/>
+                        <path d="M 215 45 L 215 130 A 85 85 0 0 1 130 45 Z" fill="#ffffff" stroke="#4f46e5" stroke-width="2"/>
+                        <path d="M 215 215 L 130 215 A 85 85 0 0 1 215 130 Z" fill="#ffffff" stroke="#4f46e5" stroke-width="2"/>
+                        <path d="M 45 215 L 45 130 A 85 85 0 0 1 130 215 Z" fill="#ffffff" stroke="#4f46e5" stroke-width="2"/>
+                        <text x="130" y="238" text-anchor="middle" font-size="15" font-weight="bold" fill="#0f172a">10 cm</text>
+                        ${showGuide ? `
+                            <text x="130" y="28" text-anchor="middle" font-size="12" font-weight="bold" fill="#4f46e5">하얀 부채꼴 4개 = 원 1개! (정사각형 - 원)</text>
+                        ` : ''}
+                    </svg>
+                `
+            },
+            {
+                id: 408, stage: 4, category: "최종 보스: 부채꼴의 띠", type: "둘레", unit: "cm",
+                getQuestionText: () => `큰 부채꼴(반지름 <strong>10 cm</strong>)에서 작은 부채꼴(반지름 <strong>6 cm</strong>)을 잘라낸 색칠한 부채살 띠 모양의 <span class="text-rose-600 underline decoration-wavy font-black">둘레</span>는 몇 cm인가요?`,
+                getHint1: () => `테두리를 4부분으로 나누어 모두 더하세요! ① 바깥 큰 호(반지름 10의 1/4원) + ② 안쪽 작은 호(반지름 6의 1/4원) + ③ 양쪽 직선 2개(각각 10 - 6 = 4cm씩 2개)!`,
+                getHint2: (pi) => `(20 × ${pi} ÷ 4) + (12 × ${pi} ÷ 4) + (4 × 2)`,
+                calculate: (pi) => {
+                    const outerArc = formatNum(20 * pi / 4);
+                    const innerArc = formatNum(12 * pi / 4);
+                    const ans = formatNum(outerArc + innerArc + 8);
+                    return {
+                        answer: ans,
+                        distractors: [
+                            { val: formatNum(outerArc + innerArc), reason: "양쪽의 짧은 직선 부분(4cm + 4cm = 8cm)을 더하는 것을 잊었어요!" },
+                            { val: formatNum(outerArc - innerArc + 8), reason: "둘레는 테두리 길이의 합이므로 큰 호와 작은 호를 빼지 않고 더해야 해요!" }
+                        ],
+                        explanation: `바깥 호(${outerArc}cm) + 안쪽 호(${innerArc}cm) + 양쪽 직선(4cm × 2 = 8cm) = <strong>${ans} cm</strong>입니다.`
+                    };
+                },
+                renderSVG: (showGuide) => `
+                    <svg viewBox="0 0 260 260" class="w-full h-full">
+                        <!-- 부채꼴 띠 -->
+                        <path d="M 50 114 L 50 50 A 160 160 0 0 1 210 210 L 146 210 A 96 96 0 0 0 50 114 Z" fill="#fde047" stroke="#ca8a04" stroke-width="3.5"/>
+                        <!-- 중심 보조선 -->
+                        <line x1="50" y1="210" x2="50" y2="114" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4"/>
+                        <line x1="50" y1="210" x2="146" y2="210" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,4"/>
+                        <text x="98" y="228" text-anchor="middle" font-size="13" font-weight="bold" fill="#64748b">6 cm</text>
+                        <text x="178" y="228" text-anchor="middle" font-size="14" font-weight="bold" fill="#0f172a">4 cm</text>
+                        <text x="28" y="85" text-anchor="middle" font-size="14" font-weight="bold" fill="#0f172a">4 cm</text>
+                        ${showGuide ? `
+                            <text x="135" y="30" text-anchor="middle" font-size="12" font-weight="bold" fill="#ca8a04">큰 호(반지름10) + 작은 호(반지름6) + 직선 4cm×2</text>
+                        ` : ''}
+                    </svg>
+                `
+            }
+        ];
+
+        /**
+         * 설정 선택 및 로비 UI 업데이트
+         */
+        function setPi(val) {
+            SoundFX.playClick();
+            gameState.pi = val;
+            document.querySelectorAll('.pi-select-btn').forEach(btn => {
+                btn.className = "pi-select-btn py-1.5 px-3.5 rounded-xl font-bold text-sm border-2 border-slate-300 bg-white text-slate-600 hover:bg-slate-100 transition";
+            });
+            const activeBtn = val === 3.14 ? document.getElementById('pi-btn-314') : document.getElementById('pi-btn-3');
+            activeBtn.className = "pi-select-btn py-1.5 px-3.5 rounded-xl font-bold text-sm border-2 border-sky-500 bg-sky-500 text-white shadow-sm transition";
+        }
+
+        function updateLobbyUI() {
+            const rankInfo = getHeroRankInfo(gameState.totalExp);
+            document.getElementById('lobby-hero-status').textContent = 
+                `Lv.${rankInfo.current.level} ${rankInfo.current.title} (EXP ${gameState.totalExp})`;
+
+            [1, 2, 3, 4].forEach(sId => {
+                const badge = document.getElementById(`clear-badge-${sId}`);
+                if (gameState.clearedStages.has(sId)) {
+                    badge.classList.remove('hidden');
+                }
+            });
+        }
+
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        /**
+         * 스테이지 시작
+         */
+        function startStage(stageId, customQuestions = null) {
+            SoundFX.playClick();
+            gameState.currentStageId = stageId;
+            const stageInfo = STAGES[stageId];
+
+            let qList = customQuestions 
+                ? customQuestions 
+                : QUESTION_BANK.filter(q => q.stage === stageId);
+
+            gameState.questions = qList;
+            gameState.currentIndex = 0;
+            gameState.hearts = gameState.maxHearts;
+            gameState.monsterMaxHp = qList.length * 10;
+            gameState.monsterHp = gameState.monsterMaxHp;
+            gameState.combo = 0;
+            gameState.maxCombo = 0;
+            gameState.stageExpGained = 0;
+            gameState.history = [];
+
+            // 화면 전환
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('game-header').classList.remove('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+
+            document.getElementById('header-pi-badge').textContent = gameState.pi;
+            document.getElementById('stage-name-badge').textContent = `${stageInfo.icon} ${stageInfo.name}`;
+            document.getElementById('monster-name').textContent = stageInfo.monsterName;
+            document.getElementById('monster-emoji').textContent = stageInfo.monsterEmoji;
+            document.getElementById('battle-log-text').textContent = `⚔️ ${stageInfo.monsterName}이(가) 나타났다! 문제를 풀어 공격하세요!`;
+
+            updateRPGHeader();
+            updateMonsterUI();
+            renderMapTrack();
+            renderQuestion();
+        }
+
+        /**
+         * 전체 랜덤 챌린지 모드 (전 스테이지에서 랜덤 12문제 추출)
+         */
+        function startChallengeMode() {
+            const random12 = shuffleArray(QUESTION_BANK).slice(0, 12);
+            startStage(0, random12);
+        }
+
+        function goHome() {
+            SoundFX.playClick();
+            document.getElementById('game-header').classList.add('hidden');
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+            updateLobbyUI();
+        }
+
+        /**
+         * 상단 RPG 영웅 상태 바 업데이트
+         */
+        function updateRPGHeader() {
+            const rankInfo = getHeroRankInfo(gameState.totalExp);
+            document.getElementById('hero-level-badge').textContent = `Lv.${rankInfo.current.level}`;
+            document.getElementById('hero-title-text').textContent = rankInfo.current.title;
+
+            if (rankInfo.next) {
+                const range = rankInfo.next.minExp - rankInfo.current.minExp;
+                const progress = gameState.totalExp - rankInfo.current.minExp;
+                const pct = Math.min(100, Math.round((progress / range) * 100));
+                document.getElementById('exp-bar').style.width = `${pct}%`;
+                document.getElementById('exp-text').textContent = `${gameState.totalExp}/${rankInfo.next.minExp}`;
+            } else {
+                document.getElementById('exp-bar').style.width = `100%`;
+                document.getElementById('exp-text').textContent = `MAX`;
+            }
+
+            // 하트 렌더링
+            let heartsStr = '';
+            for (let i = 0; i < gameState.maxHearts; i++) {
+                heartsStr += i < gameState.hearts ? '❤️' : '🖤';
+            }
+            document.getElementById('hearts-display').textContent = heartsStr;
+
+            // 콤보 배지
+            const comboBadge = document.getElementById('combo-badge');
+            if (gameState.combo >= 2) {
+                comboBadge.classList.remove('hidden');
+                document.getElementById('combo-count').textContent = gameState.combo;
+            } else {
+                comboBadge.classList.add('hidden');
+            }
+        }
+
+        /**
+         * 몬스터 HP UI 업데이트
+         */
+        function updateMonsterUI() {
+            const hp = Math.max(0, gameState.monsterHp);
+            const maxHp = gameState.monsterMaxHp;
+            document.getElementById('monster-hp-text').textContent = `HP ${hp} / ${maxHp}`;
+            document.getElementById('monster-hp-bar').style.width = `${(hp / maxHp) * 100}%`;
+        }
+
+        /**
+         * 탐험 지도 칸 전진 트랙 렌더링
+         */
+        function renderMapTrack() {
+            const container = document.getElementById('map-track-container');
+            container.innerHTML = '';
+            const total = gameState.questions.length;
+            const current = gameState.currentIndex;
+            const stageInfo = STAGES[gameState.currentStageId];
+
+            document.getElementById('progress-text').textContent = `${current + 1} / ${total} 관문`;
+
+            for (let i = 0; i < total; i++) {
+                const isCurrent = (i === current);
+                const isPassed = (i < current);
+                const isTreasure = (i === Math.floor(total / 2) - 1); // 중간 보물상자 칸
+                const isBoss = (i === total - 1); // 마지막 보스 칸
+
+                const nodeWrapper = document.createElement('div');
+                nodeWrapper.className = "flex items-center flex-1 last:flex-none";
+
+                let bgClass = "bg-white border-slate-300 text-slate-400";
+                let iconContent = `${i + 1}`;
+
+                if (isPassed) {
+                    bgClass = "bg-emerald-500 border-emerald-600 text-white";
+                    iconContent = "✔";
+                } else if (isCurrent) {
+                    bgClass = "bg-amber-300 border-amber-500 text-amber-950 ring-4 ring-amber-200 scale-110";
+                    iconContent = isBoss ? stageInfo.monsterEmoji : (isTreasure ? "🎁" : `${i + 1}`);
+                } else {
+                    if (isBoss) {
+                        bgClass = "bg-rose-100 border-rose-400 text-rose-700";
+                        iconContent = stageInfo.monsterEmoji;
+                    } else if (isTreasure) {
+                        bgClass = "bg-amber-50 border-amber-300 text-amber-600";
+                        iconContent = "🎁";
+                    }
+                }
+
+                nodeWrapper.innerHTML = `
+                    <div class="relative flex flex-col items-center">
+                        ${isCurrent ? `<span class="absolute -top-5 text-base animate-bob">🧙‍♂️</span>` : ''}
+                        <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 flex items-center justify-center font-jua text-xs sm:text-sm transition-all ${bgClass}">
+                            ${iconContent}
+                        </div>
+                    </div>
+                    ${i < total - 1 ? `<div class="h-1 flex-1 mx-0.5 rounded ${isPassed ? 'bg-emerald-400' : 'bg-slate-200'}"></div>` : ''}
+                `;
+                container.appendChild(nodeWrapper);
+            }
+        }
+
+        /**
+         * 현재 문제 렌더링
+         */
+        function renderQuestion() {
+            const q = gameState.questions[gameState.currentIndex];
+            const pi = gameState.pi;
+            const total = gameState.questions.length;
+            const isTreasure = (gameState.currentIndex === Math.floor(total / 2) - 1);
+
+            gameState.hint1Used = false;
+            gameState.hint2Used = false;
+            gameState.answered = false;
+
+            document.getElementById('q-category').textContent = q.category;
+            const typeBadge = document.getElementById('q-type-badge');
+            if (q.type === '둘레' || q.type === '거리' || q.type === '차이') {
+                typeBadge.textContent = `📏 ${q.type} 구하기`;
+                typeBadge.className = "px-3 py-1 rounded-full bg-rose-100 text-rose-700 font-bold text-xs";
+            } else if (q.type === '넓이') {
+                typeBadge.textContent = "🎨 넓이 구하기";
+                typeBadge.className = "px-3 py-1 rounded-full bg-sky-100 text-sky-700 font-bold text-xs";
+            } else {
+                typeBadge.textContent = `🔍 ${q.type} 역산하기`;
+                typeBadge.className = "px-3 py-1 rounded-full bg-purple-100 text-purple-700 font-bold text-xs";
+            }
+
+            const bonusTag = document.getElementById('q-bonus-tag');
+            if (isTreasure) {
+                bonusTag.classList.remove('hidden');
+            } else {
+                bonusTag.classList.add('hidden');
+            }
+
+            document.querySelectorAll('.q-pi-text').forEach(el => el.textContent = pi);
+            document.getElementById('q-title').innerHTML = q.getQuestionText(pi);
+
+            document.getElementById('guide-active-badge').classList.add('hidden');
+            document.getElementById('svg-container').innerHTML = q.renderSVG(false);
+
+            // 힌트 초기화
+            document.getElementById('hint-placeholder').classList.remove('hidden');
+            document.getElementById('hint-1-box').classList.add('hidden');
+            document.getElementById('hint-2-box').classList.add('hidden');
+            document.getElementById('btn-hint-1').disabled = false;
+            document.getElementById('btn-hint-1').classList.remove('opacity-50');
+            document.getElementById('btn-hint-2').disabled = false;
+            document.getElementById('btn-hint-2').classList.remove('opacity-50');
+
+            document.getElementById('feedback-box').classList.add('hidden');
+
+            // 입력창 초기화
+            const inputEl = document.getElementById('subjective-input');
+            const submitBtn = document.getElementById('submit-answer-btn');
+            const inputArea = document.getElementById('answer-input-area');
+            const warningMsg = document.getElementById('input-warning-msg');
+
+            inputEl.value = '';
+            inputEl.disabled = false;
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            inputArea.className = "bg-sky-50/70 border-2 border-sky-200 rounded-2xl p-4";
+            warningMsg.classList.add('hidden');
+            document.getElementById('input-unit-label').textContent = q.unit;
+
+            setTimeout(() => inputEl.focus(), 50);
+        }
+
+        function handleInputKeydown(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                submitSubjectiveAnswer();
+            }
+        }
+
+        function revealHint(step) {
+            SoundFX.playHint();
+            const q = gameState.questions[gameState.currentIndex];
+            const pi = gameState.pi;
+
+            document.getElementById('hint-placeholder').classList.add('hidden');
+
+            if (step === 1) {
+                gameState.hint1Used = true;
+                document.getElementById('hint-1-text').innerHTML = q.getHint1(pi);
+                document.getElementById('hint-1-box').classList.remove('hidden');
+                document.getElementById('btn-hint-1').classList.add('opacity-50');
+
+                document.getElementById('guide-active-badge').classList.remove('hidden');
+                document.getElementById('svg-container').innerHTML = q.renderSVG(true);
+            } else if (step === 2) {
+                if (!gameState.hint1Used) {
+                    revealHint(1);
+                }
+                gameState.hint2Used = true;
+                document.getElementById('hint-2-text').textContent = q.getHint2(pi);
+                document.getElementById('hint-2-box').classList.remove('hidden');
+                document.getElementById('btn-hint-2').classList.add('opacity-50');
+            }
+        }
+
+        /**
+         * 몬스터 피격 애니메이션 및 데미지 팝업 표시
+         */
+        function triggerMonsterHit(damage, isCritical) {
+            const monsterEl = document.getElementById('monster-emoji');
+            monsterEl.classList.remove('animate-hit');
+            void monsterEl.offsetWidth; // reflow
+            monsterEl.classList.add('animate-hit');
+
+            const popupContainer = document.getElementById('damage-popup-container');
+            const dmgBadge = document.createElement('span');
+            dmgBadge.className = `damage-popup font-jua text-lg sm:text-xl px-2 py-0.5 rounded-lg shadow ${
+                isCritical ? 'bg-amber-400 text-rose-900 border border-white' : 'bg-rose-600 text-white'
+            }`;
+            dmgBadge.textContent = isCritical ? `💥 -${damage}!` : `-${damage}`;
+            popupContainer.appendChild(dmgBadge);
+
+            setTimeout(() => dmgBadge.remove(), 950);
+        }
+
+        /**
+         * 주관식 정답 제출 및 RPG 배틀 판정
+         */
+        function submitSubjectiveAnswer() {
+            if (gameState.answered) return;
+
+            const inputEl = document.getElementById('subjective-input');
+            const warningMsg = document.getElementById('input-warning-msg');
+            const rawVal = inputEl.value.trim();
+
+            if (rawVal === '' || isNaN(Number(rawVal))) {
+                SoundFX.playWrong();
+                warningMsg.classList.remove('hidden');
+                inputEl.focus();
+                return;
+            }
+
+            warningMsg.classList.add('hidden');
+            gameState.answered = true;
+
+            const userVal = formatNum(parseFloat(rawVal));
+            const questionObj = gameState.questions[gameState.currentIndex];
+            const calc = questionObj.calculate(gameState.pi);
+            const total = gameState.questions.length;
+            const isTreasure = (gameState.currentIndex === Math.floor(total / 2) - 1);
+
+            inputEl.disabled = true;
+            const submitBtn = document.getElementById('submit-answer-btn');
+            submitBtn.disabled = true;
+            submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+            // 풀이 이해를 위해 보조선 자동 활성화
+            document.getElementById('svg-container').innerHTML = questionObj.renderSVG(true);
+
+            const isCorrect = Math.abs(userVal - calc.answer) < 0.01;
+            const inputArea = document.getElementById('answer-input-area');
+            const feedbackBox = document.getElementById('feedback-box');
+            const feedbackIcon = document.getElementById('feedback-icon');
+            const feedbackTitle = document.getElementById('feedback-title');
+            const feedbackExplanation = document.getElementById('feedback-explanation');
+
+            const prevLevel = getHeroRankInfo(gameState.totalExp).current.level;
+
+            if (isCorrect) {
+                inputArea.className = "bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-4";
+                
+                gameState.combo += 1;
+                if (gameState.combo > gameState.maxCombo) gameState.maxCombo = gameState.combo;
+
+                // 경험치 및 몬스터 데미지 계산
+                const comboBonus = gameState.combo >= 2 ? (gameState.combo - 1) * 3 : 0;
+                const treasureBonus = isTreasure ? 15 : 0;
+                const gainedExp = 15 + comboBonus + treasureBonus;
+
+                gameState.totalExp += gainedExp;
+                gameState.stageExpGained += gainedExp;
+
+                const damage = 10 + (gameState.combo >= 2 ? 5 : 0);
+                gameState.monsterHp = Math.max(0, gameState.monsterHp - damage);
+                updateMonsterUI();
+                triggerMonsterHit(damage, gameState.combo >= 2);
+
+                const newRank = getHeroRankInfo(gameState.totalExp).current;
+                const leveledUp = newRank.level > prevLevel;
+
+                if (leveledUp) {
+                    SoundFX.playLevelUp();
+                } else {
+                    SoundFX.playAttack();
+                }
+
+                document.getElementById('battle-log-text').textContent = 
+                    `⚔️ 명중! ${STAGES[gameState.currentStageId].monsterName}에게 ${damage} 데미지! (+${gainedExp} EXP)`;
+
+                feedbackBox.className = "rounded-2xl p-4 border-2 bg-emerald-50 border-emerald-300 text-emerald-950 animate-slide-down";
+                feedbackIcon.textContent = leveledUp ? "🎊" : "⚔️";
+                
+                let titleMsg = `정답 명중! (+${gainedExp} EXP`;
+                if (isTreasure) titleMsg += ` · 보물상자 보너스!`;
+                if (leveledUp) titleMsg += ` · 🎉 Lv.${newRank.level} ${newRank.title} 승급!`;
+                titleMsg += `)`;
+
+                feedbackTitle.textContent = titleMsg;
+                feedbackExplanation.innerHTML = calc.explanation;
+            } else {
+                SoundFX.playWrong();
+                inputArea.className = "bg-rose-50 border-2 border-rose-400 rounded-2xl p-4";
+                gameState.combo = 0;
+                gameState.hearts = Math.max(1, gameState.hearts - 1); // 최소 1하트는 유지해 끝까지 학습 가능하도록 배려
+
+                document.getElementById('battle-log-text').textContent = 
+                    `💥 빗나갔다! ${STAGES[gameState.currentStageId].monsterName}의 반격! (체력 -1)`;
+
+                const matchedTrap = calc.distractors.find(d => Math.abs(userVal - d.val) < 0.01);
+                const mistakeReason = matchedTrap 
+                    ? matchedTrap.reason 
+                    : "계산 과정에서 작은 실수가 있었어요! 아래 식과 보조선 그림을 보며 차근차근 확인해 보세요.";
+
+                feedbackBox.className = "rounded-2xl p-4 border-2 bg-rose-50 border-rose-300 text-rose-950 animate-slide-down";
+                feedbackIcon.textContent = "🛡️";
+                feedbackTitle.textContent = `아쉬워요! 입력한 답: ${userVal} ${questionObj.unit} → 정답: ${calc.answer} ${questionObj.unit}`;
+                feedbackExplanation.innerHTML = `
+                    <span class="block font-bold text-rose-700 mb-1">💡 오답 진단: ${mistakeReason}</span>
+                    <span class="block text-slate-700 mt-1"><strong>[올바른 풀이]</strong> ${calc.explanation}</span>
+                `;
+            }
+
+            gameState.history.push({
+                question: questionObj,
+                isCorrect: isCorrect,
+                userAnswer: userVal,
+                correctAnswer: calc.answer
+            });
+
+            updateRPGHeader();
+
+            const nextBtn = document.getElementById('next-btn');
+            if (gameState.currentIndex === gameState.questions.length - 1) {
+                nextBtn.textContent = "🏆 스테이지 결산 결과 보기";
+            } else {
+                nextBtn.textContent = "다음 칸으로 전진 ➡️";
+            }
+
+            feedbackBox.classList.remove('hidden');
+        }
+
+        function nextQuestion() {
+            SoundFX.playClick();
+            if (gameState.currentIndex < gameState.questions.length - 1) {
+                gameState.currentIndex += 1;
+                renderMapTrack();
+                renderQuestion();
+            } else {
+                showResultScreen();
+            }
+        }
+
+        function showResultScreen() {
+            document.getElementById('game-header').classList.add('hidden');
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+
+            const total = gameState.questions.length;
+            const correctCount = gameState.history.filter(h => h.isCorrect).length;
+            const wrongItems = gameState.history.filter(h => !h.isCorrect);
+            const stageId = gameState.currentStageId;
+            const stageInfo = STAGES[stageId];
+
+            const trophyEl = document.getElementById('result-trophy');
+            const headingEl = document.getElementById('result-heading');
+            const subEl = document.getElementById('result-subtitle');
+
+            if (correctCount >= Math.ceil(total * 0.6)) {
+                if (stageId >= 1 && stageId <= 4) {
+                    gameState.clearedStages.add(stageId);
+                }
+                trophyEl.textContent = correctCount === total ? "👑" : "🏆";
+                headingEl.textContent = `${stageInfo.name} 클리어!`;
+                subEl.textContent = `${stageInfo.monsterName}을(를) 물리치고 승리의 증표를 획득했습니다!`;
+            } else {
+                trophyEl.textContent = "⚔️";
+                headingEl.textContent = `${stageInfo.name} 탐험 완료`;
+                subEl.textContent = `${stageInfo.monsterName}이(가) 강하네요! 오답 노트를 복습하고 다시 도전해 보세요!`;
+            }
+
+            const rankInfo = getHeroRankInfo(gameState.totalExp);
+            document.getElementById('final-hero-rank').textContent = `Lv.${rankInfo.current.level} ${rankInfo.current.title}`;
+            document.getElementById('final-exp-gained').textContent = `+${gameState.stageExpGained} EXP`;
+            document.getElementById('final-correct').textContent = `${correctCount} / ${total}`;
+            document.getElementById('final-combo').textContent = `${gameState.maxCombo}콤보`;
+
+            const resultList = document.getElementById('result-list');
+            resultList.innerHTML = '';
+
+            gameState.history.forEach((item, idx) => {
+                const row = document.createElement('div');
+                row.className = `p-3 rounded-xl border flex items-center justify-between text-sm ${
+                    item.isCorrect ? 'bg-emerald-50/70 border-emerald-200' : 'bg-rose-50/70 border-rose-200'
+                }`;
+                row.innerHTML = `
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-lg">${item.isCorrect ? '⭕' : '❌'}</span>
+                        <div>
+                            <span class="font-bold text-slate-800">${idx + 1}번. ${item.question.category}</span>
+                            <span class="ml-1.5 text-xs px-2 py-0.5 rounded bg-white border border-slate-200 font-bold text-slate-600">${item.question.type}</span>
+                        </div>
+                    </div>
+                    <div class="text-right font-bold">
+                        ${item.isCorrect 
+                            ? `<span class="text-emerald-700">${item.correctAnswer} ${item.question.unit}</span>`
+                            : `<span class="text-rose-600 line-through mr-1.5">${item.userAnswer}</span><span class="text-emerald-700">정답: ${item.correctAnswer} ${item.question.unit}</span>`
+                        }
+                    </div>
+                `;
+                resultList.appendChild(row);
+            });
+
+            // 틀린 문제 복수전 버튼
+            const retryWrongBtn = document.getElementById('retry-wrong-btn');
+            if (wrongItems.length > 0) {
+                retryWrongBtn.classList.remove('hidden');
+                document.getElementById('wrong-count-badge').textContent = wrongItems.length;
+            } else {
+                retryWrongBtn.classList.add('hidden');
+            }
+
+            // 다음 스테이지 이동 버튼 (Stage 1~3일 때 표시)
+            const nextStageBtn = document.getElementById('next-stage-btn');
+            if (stageId >= 1 && stageId <= 3) {
+                nextStageBtn.classList.remove('hidden');
+                nextStageBtn.textContent = `🚀 Stage ${stageId + 1}로 출발!`;
+            } else {
+                nextStageBtn.classList.add('hidden');
+            }
+        }
+
+        function goNextStage() {
+            if (gameState.currentStageId >= 1 && gameState.currentStageId <= 3) {
+                startStage(gameState.currentStageId + 1);
+            }
+        }
+
+        function retryWrongQuestions() {
+            const wrongQuestions = gameState.history
+                .filter(h => !h.isCorrect)
+                .map(h => h.question);
+            if (wrongQuestions.length > 0) {
+                startStage(gameState.currentStageId, wrongQuestions);
+            }
+        }
+    </script>
+</body>
+</html>
